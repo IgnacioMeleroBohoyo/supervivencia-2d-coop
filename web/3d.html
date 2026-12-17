@@ -82,6 +82,19 @@
   #ayuda table{width:100%;border-collapse:collapse;font-size:14.5px}
   #ayuda td{padding:5px 2px;border-bottom:1px solid rgba(232,226,212,.12)}
   #ayuda td:first-child{color:#ffd98a;width:170px;letter-spacing:1px}
+  #mapaPanel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:20;
+    background:rgba(14,13,10,.94);border:1px solid #8a744a;padding:22px;display:none;box-shadow:0 30px 80px rgba(0,0,0,.85)}
+  #mapaPanel h2{font-family:Georgia,serif;font-weight:400;letter-spacing:3px;color:#ffd98a;font-size:20px;margin-bottom:12px}
+  #coop{margin-top:20px;display:flex;flex-direction:column;align-items:center;gap:10px}
+  #coop .fila{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center}
+  #coop input{background:rgba(10,10,8,.78);border:1px solid #8a744a;color:#e8e2d4;padding:12px 14px;
+    font-size:15px;letter-spacing:2px;text-transform:uppercase;width:190px;text-align:center;font-family:inherit}
+  #coop input#nombreJugador{text-transform:none;letter-spacing:1px}
+  #coop button{cursor:pointer;background:rgba(10,10,8,.72);color:#e8e2d4;border:1px solid #8a744a;
+    padding:12px 26px;font-size:14px;letter-spacing:3px;text-transform:uppercase;font-family:inherit;transition:all .2s}
+  #coop button:hover{background:#c62828;border-color:#c62828;color:#fff}
+  #codigoPartida{position:absolute;left:26px;top:18px;text-shadow:0 2px 6px #000;font-size:15px;letter-spacing:2px;display:none}
+  #codigoPartida b{color:#ffd98a;font-size:20px}
   #cargando{position:fixed;inset:0;z-index:50;background:#06090c;display:flex;align-items:center;justify-content:center;
     letter-spacing:5px;font-size:14px;color:#ffd98a;text-transform:uppercase}
 </style>
@@ -95,6 +108,7 @@
 <div id="vineta"></div><div id="dano"></div>
 
 <div id="hud">
+  <div id="codigoPartida"></div>
   <div id="brujula"><div id="brujulaCinta"></div><div id="brujulaMarca"></div></div>
   <div id="objetivo"><small>Objetivo</small><span id="objetivoTexto">Encuentra a tu hijo</span></div>
   <div id="reloj"><span id="hora">07:30</span><small id="dia">Día 1</small></div>
@@ -119,13 +133,19 @@
   <table id="tablaInventario"></table>
   <div id="pesoFondo"><div id="pesoRelleno"></div></div>
   <p id="pesoTexto" style="font-size:13px;color:#a99f88"></p>
-  <p class="cerrar">Pulsa I para cerrar · Q botiquín · E comer · R beber · C craftear venda (2 tela) o munición (5 madera + 2 metal)</p>
+  <p class="cerrar">Pulsa I para cerrar · Q botiquín · E comer · R beber · C venda · X munición · G antorcha · Z trampa · M mapa · H coche</p>
 </div>
 
 <div class="panel" id="diario">
   <h2>DIARIO</h2>
   <div id="diarioTexto"></div>
   <p class="cerrar">Pulsa J para cerrar</p>
+</div>
+
+<div id="mapaPanel">
+  <h2>MAPA DEL VALLE</h2>
+  <canvas id="mapaCanvas" width="520" height="520"></canvas>
+  <p style="font-size:12.5px;color:#a99f88;margin-top:10px;letter-spacing:1px">Sin marcador de tu hijo: solo pueblos, carretera, playa y tu posición · Pulsa M para cerrar</p>
 </div>
 
 <div id="ayuda">
@@ -139,7 +159,9 @@
     <tr><td>I / J</td><td>Inventario (límite de peso) / diario</td></tr>
     <tr><td>Q · E · R</td><td>Botiquín · comer · beber</td></tr>
     <tr><td>B · T · V</td><td>Crear asentamiento · huerto · mejorar muros</td></tr>
-    <tr><td>C</td><td>Craftear venda o munición</td></tr>
+    <tr><td>C · X · G · Z</td><td>Craftear venda · munición · antorcha · trampa de pinchos</td></tr>
+    <tr><td>M</td><td>Mapa del valle (sin marcador de tu hijo)</td></tr>
+    <tr><td>H</td><td>Subir / bajar de un coche (consume combustible)</td></tr>
   </table>
   <p style="margin-top:18px;line-height:1.7;font-size:14.5px">Tu avión se ha estrellado. Tu hijo ha desaparecido en algún lugar de este valle infectado, sin ninguna indicación de por dónde ir. Explora los pueblos, saquea recursos, rescata supervivientes, levanta un asentamiento donde quieras y sobrevive a las noches. De noche los infectados son más rápidos… y ven tus luces.</p>
   <div class="botones" style="justify-content:center"><button class="secundario" id="btnCerrarAyuda">Volver</button></div>
@@ -151,15 +173,27 @@
   <div class="sub">Se estrelló el avión. Tu hijo desapareció en un valle tomado por los infectados.
   Sin mapa. Sin marcador. Solo tú, tres pueblos y la noche que se acerca.</div>
   <div class="botones">
-    <button id="btnJugar">▶ Jugar</button>
+    <button id="btnJugar">▶ Jugar solo</button>
+    <button class="secundario" id="btnContinuar" style="display:none">Continuar partida</button>
     <button class="secundario" id="btnAyuda">Cómo jugar</button>
   </div>
-  <div class="nota">Versión 3D para un jugador (el cooperativo llegará después) · Se juega en el navegador, sin instalar nada<br>
-  Haz clic en Jugar y luego en la pantalla para capturar el ratón · Esc para soltarlo</div>
+  <div id="coop">
+    <div class="fila">
+      <input id="nombreJugador" maxlength="16" placeholder="Tu nombre">
+      <button id="btnCrearCoop">Crear cooperativo</button>
+    </div>
+    <div class="fila">
+      <input id="codigoUnion" maxlength="6" placeholder="CÓDIGO">
+      <button id="btnUnirse">Unirse con código</button>
+    </div>
+  </div>
+  <div class="nota">Cooperativo hasta 8 jugadores con código de 6 letras, gratis y sin registro · Se juega en el navegador, sin instalar nada<br>
+  Crea la partida y comparte el código, o únete al de un amigo · Esc para soltar el ratón</div>
 </div>
 
 <div id="cargando">Cargando el valle…</div>
 
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script type="module">
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
@@ -521,7 +555,7 @@ function coche(x,z,rotY,color){
   g.position.y+=alturaTerreno(x,z);
   g.rotation.y=rotY;
   escena.add(g);
-  cochesColocados.push({grupo:g,x,z,rotY});
+  cochesColocados.push({grupo:g,x,z,rotY,combustible:aleatorio(8,55),velocidad:0});
   colisionadores.push({x,z,r:2.3});
   return g;
 }
@@ -663,9 +697,10 @@ const posicionesArboles=[];
 }
 // ---------- Mar y playa al sur (ambiente de isla) ----------
 {
-  const mar=new THREE.Mesh(new THREE.PlaneGeometry(2400,700),
-    new THREE.MeshStandardMaterial({color:0x1d6f8e,roughness:.18,metalness:.35,transparent:true,opacity:.92}));
+  const mar=new THREE.Mesh(new THREE.PlaneGeometry(2400,700,90,26),
+    new THREE.MeshStandardMaterial({color:0x1d7f9e,roughness:.14,metalness:.4,transparent:true,opacity:.93}));
   mar.rotation.x=-Math.PI/2;mar.position.set(0,0.4,640);escena.add(mar);
+  window.__mar=mar;   // olas animadas en el bloque de ambiente
   const arena=new THREE.Mesh(new THREE.PlaneGeometry(TAM,64),
     new THREE.MeshStandardMaterial({color:0xdcc493,roughness:1}));
   arena.rotation.x=-Math.PI/2;arena.position.set(0,0.32,292);arena.receiveShadow=true;escena.add(arena);
@@ -835,14 +870,14 @@ const TIPOS_ZOMBI={
   cocinero:{vida:65,velocidad:2.3,dano:9,escala:1,modelo:'zombie_chef',camisa:0xd8d2c4},
   tendero:{vida:65,velocidad:2.3,dano:9,escala:1,modelo:'zombie_grocer',camisa:0x4a6b4f}
 };
-const zombis=[];
+const zombis=[];let contadorZombi=0;
 function crearZombi(tipo,x,z){
   const def=TIPOS_ZOMBI[tipo];
   const visual=humanoide({piel:0x8fa07a,camisa:def.camisa,pantalon:0x3a3a38,
     mochila:null,escala:def.escala,zombi:true});
   const grupo=new THREE.Group();grupo.add(visual.grupo);
   grupo.position.set(x,alturaTerreno(x,z),z);escena.add(grupo);
-  const zombi={tipo,def,x,z,vida:def.vida,grupo,visual,glb:null,mixer:null,acciones:{},
+  const zombi={id:contadorZombi++,tipo,def,x,z,tx:x,tz:z,trot:0,vida:def.vida,grupo,visual,glb:null,mixer:null,acciones:{},
     estado:'vagando',rumbo:Math.random()*Math.PI*2,objetivoRuido:null,
     ultimoAtaque:0,fase:Math.random()*10,velocidadActual:0};
   zombis.push(zombi);return zombi;
@@ -890,7 +925,7 @@ hijo.modelo='character-male-c';
 let hijoRescatado=false;
 
 // ---------- Botín saqueable ----------
-const botines=[];
+const botines=[];let contadorBotin=0;
 const COLORES_BOTIN={comida:0xe8a33d,agua:0x42a5f5,municion:0xc7a23a,botiquin:0xe5534b,
   madera:0xa9763f,metal:0x9aa0a6,tela:0xba8ac9,combustible:0xd35400,semillas:0x66bb6a,
   mochila:0x51683a};
@@ -901,9 +936,13 @@ function crearBotin(x,z,tipo,cantidad){
     new THREE.MeshStandardMaterial({color:COLORES_BOTIN[tipo],emissive:COLORES_BOTIN[tipo],
       emissiveIntensity:1.15,roughness:.3}));
   brillo.position.y=0.88;grupo.add(brillo);
+  const pilar=new THREE.Mesh(new THREE.CylinderGeometry(0.16,0.34,3.4,10,1,true),
+    new THREE.MeshBasicMaterial({color:COLORES_BOTIN[tipo],transparent:true,opacity:0.16,
+      blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
+  pilar.position.y=1.9;grupo.add(pilar);
   grupo.position.set(x,alturaTerreno(x,z),z);
   escena.add(grupo);
-  botines.push({x,z,tipo,cantidad,grupo,brillo,recogido:false});
+  botines.push({id:contadorBotin++,x,z,tipo,cantidad,grupo,brillo,recogido:false});
 }
 for(const pueblo of PUEBLOS){
   const tipos=['comida','agua','municion','botiquin','madera','metal','tela','combustible','semillas'];
@@ -1084,6 +1123,7 @@ async function sustituirCoches(){
       contenedor.rotation.y=cocheColocado.rotY+Math.PI/2;
       escena.add(contenedor);
       escena.remove(cocheColocado.grupo);
+      cocheColocado.grupoGLB=contenedor;   // para poder conducirlo
     }catch(e){/* respaldo primitivo */}
   }
 }
@@ -1184,7 +1224,15 @@ async function atrezoUrbano(){
     {ruta:RUTAS.carretera('construction-cone'),altura:0.75,n:18},
     {ruta:'assets/kenney/city-kit-commercial/detail-parasol-a.glb',altura:3.1,n:12},
     {ruta:RUTAS.supervivencia('barrel'),altura:1.05,n:14},
-    {ruta:RUTAS.supervivencia('box-large'),altura:0.9,n:14}
+    {ruta:RUTAS.supervivencia('box-large'),altura:0.9,n:14},
+    {ruta:RUTAS.carretera('road-sign-stop'),altura:2.6,n:10},
+    {ruta:RUTAS.carretera('traffic-light'),altura:4.6,n:8},
+    {ruta:RUTAS.carretera('electricity-pole'),altura:7.5,n:10},
+    {ruta:RUTAS.supervivencia('fence-fortified'),altura:1.7,n:16},
+    {ruta:RUTAS.supervivencia('fence'),altura:1.2,n:16},
+    {ruta:RUTAS.supervivencia('tent'),altura:1.9,n:7},
+    {ruta:RUTAS.supervivencia('workbench'),altura:1.1,n:6},
+    {ruta:RUTAS.supervivencia('chest'),altura:0.8,n:8}
   ];
   for(const pieza of piezas){
     try{
@@ -1268,6 +1316,7 @@ addEventListener('keydown',e=>{
   teclas[e.code]=true;
   if(!jugando)return;
   if(e.code==='KeyI')alternarPanel('inventario');
+  if(e.code==='KeyM')alternarMapa();
   if(e.code==='KeyJ')alternarPanel('diario');
   if(panelAbierto)return;
   if(e.code==='Digit1')cambiarArma('pistola');
@@ -1277,6 +1326,10 @@ addEventListener('keydown',e=>{
   if(e.code==='KeyE')comer();
   if(e.code==='KeyR')beber();
   if(e.code==='KeyC')craftear();
+  if(e.code==='KeyX')craftearMunicion();
+  if(e.code==='KeyG')alternarAntorcha();
+  if(e.code==='KeyZ')colocarTrampa();
+  if(e.code==='KeyH')alternarVehiculo();
   if(e.code==='KeyB')intentarAsentamiento();
   if(e.code==='KeyT')intentarHuerto();
   if(e.code==='KeyV')intentarMuros();
@@ -1332,6 +1385,7 @@ function actualizarHUD(horaDecimal,dia){
   if(performance.now()>avisoHasta)$('aviso').style.opacity=0;
 }
 function alternarPanel(nombre){
+  if(panelAbierto==='mapaPanel'){$('mapaPanel').style.display='none';panelAbierto=null;}
   if(panelAbierto===nombre){
     $(nombre).style.display='none';panelAbierto=null;return;
   }
@@ -1366,6 +1420,8 @@ function cambiarArma(arma){
 }
 const trazadoras=[];
 function trazadora(desde,hasta,color=0xffd98a){
+  if(modoRed==='anfitrion')difundir({tipo:'trazadora',
+    x1:desde.x,y1:desde.y,z1:desde.z,x2:hasta.x,y2:hasta.y,z2:hasta.z});
   const geo=new THREE.BufferGeometry().setFromPoints([desde,hasta]);
   const linea=new THREE.Line(geo,new THREE.LineBasicMaterial({color,transparent:true,opacity:.9}));
   escena.add(linea);trazadoras.push({linea,vida:0.09});
@@ -1380,11 +1436,12 @@ function atacar(){
     if(inventario.municion<=0){aviso('Sin munición. Pulsa 2 para el bate o C para craftear.');sonido('golpe');return;}
     jugador.ultimoDisparo=ahora;inventario.municion--;
     jugador.ataque=1;sonido('disparo');
+    retroceso=1;destelloBocacha();   // game feel: retroceso y luz de bocacha
     const dir=direccionCamara();
     const origen=new THREE.Vector3(jugador.x,alturaTerreno(jugador.x,jugador.z)+1.45,jugador.z);
     estallar(origen.x+dir.x*0.7,origen.y,origen.z+dir.z*0.7,0xffc46b,7,2.2,0);
-    // El ruido atrae a los infectados cercanos
-    for(const zombi of zombis){
+    // El ruido atrae a los infectados cercanos (en cooperativo lo aplica el anfitrión)
+    for(const zombi of modoRed==='invitado'?[]:zombis){
       if(distancia2D(zombi,jugador)<88){
         zombi.objetivoRuido={x:jugador.x,z:jugador.z};zombi.estado='alerta';
       }
@@ -1402,12 +1459,17 @@ function atacar(){
       ?new THREE.Vector3(mejor.x,alturaTerreno(mejor.x,mejor.z)+1.25*mejor.def.escala,mejor.z)
       :new THREE.Vector3(jugador.x+dir.x*55,origen.y-1.2,jugador.z+dir.z*55);
     trazadora(origen,destino);
-    if(mejor)danarZombi(mejor,Math.random()<0.18?95:38);
+    if(modoRed==='invitado'){
+      // El anfitrión calcula impacto y ruido con mi posición y dirección
+      enviarAlAnfitrion({tipo:'disparo',x:jugador.x,z:jugador.z,dirX:dir.x,dirZ:dir.z});
+    }else if(mejor)danarZombi(mejor,Math.random()<0.18?95:38);
   }else{
     if(ahora-jugador.ultimoDisparo<0.5)return;
     jugador.ultimoDisparo=ahora;jugador.ataque=1;sonido('golpe');
     const dir=direccionCamara();
-    for(const zombi of [...zombis]){
+    if(modoRed==='invitado')
+      enviarAlAnfitrion({tipo:'golpe',x:jugador.x,z:jugador.z,dirX:dir.x,dirZ:dir.z});
+    for(const zombi of modoRed==='invitado'?[]:[...zombis]){
       const dx=zombi.x-jugador.x,dz=zombi.z-jugador.z;
       const dist=Math.hypot(dx,dz);
       if(dist<2.7&&(dx*dir.x+dz*dir.z)/Math.max(dist,0.01)>0.35){
@@ -1434,7 +1496,7 @@ function danarZombi(zombi,dano){
 }
 function danarJugador(dano){
   if(jugador.muerto)return;
-  jugador.vida-=dano;
+  jugador.vida-=dano; sacudida=Math.min(sacudida+0.55,1);
   $('dano').style.opacity=1;
   setTimeout(()=>{$('dano').style.opacity=0;},180);
   sonido('golpe');
@@ -1466,13 +1528,20 @@ function craftear(){
   if(inventario.tela>=2){
     inventario.tela-=2;inventario.botiquin++;
     aviso('Venda crafteada: +1 botiquín');sonido('logro');
-  }else if(inventario.madera>=5&&inventario.metal>=2){
+  }else aviso('Venda: necesitas 2 de tela (X munición · G antorcha · Z trampa)');
+}
+function craftearMunicion(){
+  if(inventario.madera>=5&&inventario.metal>=2){
     inventario.madera-=5;inventario.metal-=2;inventario.municion+=12;
     aviso('Munición improvisada: +12 balas');sonido('logro');
-  }else aviso('Crafteo: 2 tela = venda · 5 madera + 2 metal = 12 balas');
+  }else aviso('Munición: 5 madera + 2 metal = 12 balas');
 }
 function intentarAsentamiento(){
   if(asentamiento){aviso('Ya tienes un asentamiento. T huerto · V muros');return;}
+  if(modoRed==='invitado'){
+    if(inventario.madera<20){aviso(`Necesitas 20 de madera (tienes ${inventario.madera}).`);return;}
+    enviarAlAnfitrion({tipo:'asentamiento',x:jugador.x,z:jugador.z});return;
+  }
   if(inventario.madera<20){aviso(`Necesitas 20 de madera (tienes ${inventario.madera}). Tala con F junto a un árbol.`);return;}
   inventario.madera-=20;
   crearAsentamiento(jugador.x,jugador.z);
@@ -1482,6 +1551,10 @@ function intentarAsentamiento(){
 }
 function intentarHuerto(){
   if(!asentamiento||distancia2D(jugador,asentamiento)>16){aviso('Acércate a tu asentamiento para construir.');return;}
+  if(modoRed==='invitado'){
+    if(inventario.madera<10){aviso('El huerto cuesta 10 de madera.');return;}
+    enviarAlAnfitrion({tipo:'huerto'});return;
+  }
   if(inventario.madera<10){aviso('El huerto cuesta 10 de madera.');return;}
   inventario.madera-=10;construirHuerto();
   aviso('Huerto construido. Planta con semillas: se cosecha solo con agricultores.');
@@ -1489,6 +1562,11 @@ function intentarHuerto(){
 }
 function intentarMuros(){
   if(!asentamiento||distancia2D(jugador,asentamiento)>18){aviso('Acércate a tu asentamiento para construir.');return;}
+  if(modoRed==='invitado'){
+    const costeInv=14+asentamiento.muros*10;
+    if(inventario.madera<costeInv){aviso(`Mejorar muros cuesta ${costeInv} de madera.`);return;}
+    enviarAlAnfitrion({tipo:'muros'});return;
+  }
   const coste=14+asentamiento.muros*10;
   if(inventario.madera<coste){aviso(`Mejorar muros cuesta ${coste} de madera.`);return;}
   inventario.madera-=coste;asentamiento.muros++;
@@ -1528,6 +1606,12 @@ function detectarInteraccion(){
 }
 function interactuar(){
   const accion=interaccionActual;if(!accion)return;
+  if(modoRed==='invitado'&&accion.tipo==='botin'){
+    enviarAlAnfitrion({tipo:'saquear',botinId:accion.botin.id});return;
+  }
+  if(modoRed==='invitado'&&accion.tipo==='superviviente'){
+    enviarAlAnfitrion({tipo:'reclutar',indice:supervivientes.indexOf(accion.superviviente)});return;
+  }
   if(accion.tipo==='botin'){
     const botin=accion.botin;
     if(botin.tipo==='mochila'){
@@ -1671,12 +1755,17 @@ function actualizarJugador(dt,tiempo){
 }
 function actualizarZombis(dt,tiempo,esNoche){
   for(const zombi of zombis){
-    const distJugador=distancia2D(zombi,jugador);
+    // Objetivo: el jugador más cercano, sea el local o un invitado cooperativo
+    let presa=jugador,distJugador=distancia2D(zombi,jugador);
+    for(const remoto of jugadoresRemotos.values()){
+      const d=distancia2D(zombi,remoto);
+      if(d<distJugador){distJugador=d;presa=remoto;}
+    }
     const rangoVision=esNoche?46:34;
     if(jugando&&distJugador<rangoVision)zombi.estado='persiguiendo';
     else if(zombi.estado==='persiguiendo'&&distJugador>rangoVision*2.1)zombi.estado='vagando';
     let objetivo=null,velocidad=zombi.def.velocidad*(esNoche?1.28:1);
-    if(zombi.estado==='persiguiendo'&&jugando)objetivo=jugador;
+    if(zombi.estado==='persiguiendo'&&jugando)objetivo=presa;
     else if(zombi.estado==='alerta'&&zombi.objetivoRuido){
       objetivo=zombi.objetivoRuido;velocidad*=1.35;
       if(distancia2D(zombi,objetivo)<2.5){zombi.estado='vagando';zombi.objetivoRuido=null;objetivo=null;}
@@ -1684,16 +1773,17 @@ function actualizarZombis(dt,tiempo,esNoche){
     if(objetivo){
       const dx=objetivo.x-zombi.x,dz=objetivo.z-zombi.z;
       const dist=Math.hypot(dx,dz)||1;
-      if(!(objetivo===jugador&&dist<1.75)){
+      if(!(objetivo&&objetivo!==zombi.objetivoRuido&&dist<1.75&&zombi.estado==='persiguiendo')){
         moverConColisiones(zombi,dx/dist*velocidad*dt,dz/dist*velocidad*dt);
         zombi.velocidadActual=velocidad;
       }else zombi.velocidadActual=0;
       zombi.grupo.rotation.y=Math.atan2(dx,dz);
-      if(objetivo===jugador&&dist<1.9){
+      if(zombi.estado==='persiguiendo'&&dist<1.9){
         const ahora=performance.now()/1000;
         if(ahora-zombi.ultimoAtaque>1.05){
           zombi.ultimoAtaque=ahora;
-          danarJugador(zombi.def.dano);
+          if(objetivo===jugador)danarJugador(zombi.def.dano);
+          else enviarAInvitado(objetivo.id,{tipo:'dano',cantidad:zombi.def.dano});
           reproducir(zombi,'zombie attack');
           zombi.accionActual=null;   // permite repetir el ataque
         }
@@ -1730,8 +1820,10 @@ function actualizarSupervivientes(dt,tiempo){
     }
     if(s.estado==='siguiendo'){
       const dist=distancia2D(s,jugador);
-      const destino=asentamiento&&distancia2D(jugador,asentamiento)<18
-        ?asentamiento:jugador;
+      const lider=s.liderId&&jugadoresRemotos.get(s.liderId)
+        ?jugadoresRemotos.get(s.liderId):jugador;
+      const destino=asentamiento&&distancia2D(lider,asentamiento)<18
+        ?asentamiento:lider;
       const distDestino=distancia2D(s,destino);
       if(destino===asentamiento&&distDestino<9){
         s.estado='base';
@@ -1818,17 +1910,900 @@ function actualizarCamara(dt,tiempo){
     camara.lookAt(-150,7,-55);
     return;
   }
-  const distancia=7.6;
-  const objetivo=new THREE.Vector3(jugador.x,jugador.y+1.72,jugador.z);
+  const distancia=vehiculoActual?11.5:7.6;
+  // Balanceo al andar/correr + retroceso + sacudida por daño
+  const balanceo=jugador.velocidad>0.6
+    ?Math.sin(tiempo*(jugador.velocidad>5.4?11.5:8.2))*0.055*limitar(jugador.velocidad/5,0,1.4):0;
+  const temblor=sacudida>0.01?(Math.random()-0.5)*sacudida*0.5:0;
+  const objetivo=new THREE.Vector3(jugador.x+temblor,jugador.y+1.72+balanceo+retroceso*0.35,jugador.z);
   const deseada=new THREE.Vector3(
     jugador.x+Math.sin(camYaw)*Math.cos(camPitch)*distancia,
-    jugador.y+1.72+Math.sin(camPitch)*distancia,
+    jugador.y+1.72+balanceo+Math.sin(camPitch+retroceso*0.06)*distancia,
     jugador.z+Math.cos(camYaw)*Math.cos(camPitch)*distancia);
   const sueloCamara=alturaTerreno(deseada.x,deseada.z)+0.55;
   if(deseada.y<sueloCamara)deseada.y=sueloCamara;
   camara.position.lerp(deseada,Math.min(dt*11,1));
   camara.lookAt(objetivo);
 }
+
+// ============================================================
+//  MEJORAS: ambiente vivo, game feel, mapa, crafteo extra,
+//  vehículos, eventos, guardado y COOPERATIVO con PeerJS.
+// ============================================================
+let retroceso=0,sacudida=0;          // game feel de cámara
+let modoRed='solo';                  // 'solo' | 'anfitrion' | 'invitado'
+const jugadoresRemotos=new Map();    // id -> {id,x,z,rot,nombre,grupo,visual,velocidad,arma}
+
+// ---------- Ambiente: hierba que se mece ----------
+let materialHierbaInst=null;
+{
+  const N=2600;
+  const geo=new THREE.PlaneGeometry(0.85,0.62);
+  geo.translate(0,0.31,0);
+  materialHierbaInst=new THREE.MeshStandardMaterial({color:0x5d8a3c,roughness:1,
+    side:THREE.DoubleSide});
+  // Mecida por viento en el shader (barato: sin CPU por brizna)
+  materialHierbaInst.onBeforeCompile=shader=>{
+    shader.uniforms.uTiempo={value:0};
+    materialHierbaInst.userData.shader=shader;
+    shader.vertexShader='uniform float uTiempo;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+       #ifdef USE_INSTANCING
+         float faseViento=instanceMatrix[3][0]*0.35+instanceMatrix[3][2]*0.27;
+       #else
+         float faseViento=0.0;
+       #endif
+       transformed.x+=sin(uTiempo*2.1+faseViento)*0.14*position.y;
+       transformed.z+=cos(uTiempo*1.7+faseViento)*0.09*position.y;`);
+  };
+  const hierba=new THREE.InstancedMesh(geo,materialHierbaInst,N);
+  const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),
+        v=new THREE.Vector3(),s=new THREE.Vector3();
+  let puestos=0,intentos=0;
+  while(puestos<N&&intentos<N*8){
+    intentos++;
+    const x=aleatorio(-TAM/2+16,TAM/2-16),z=aleatorio(-TAM/2+16,TAM/2-16);
+    if(Math.abs(z)<8||z>268)continue;                       // ni carretera ni playa
+    if(PUEBLOS.some(p=>Math.hypot(x-p.x,z-p.z)<p.radio*0.55))continue;
+    const h=alturaTerreno(x,z);if(h>26)continue;
+    e.set(0,Math.random()*Math.PI,0);q.setFromEuler(e);
+    v.set(x,h,z);const esc=aleatorio(0.8,1.9);s.set(esc,esc,esc);
+    m4.compose(v,q,s);hierba.setMatrixAt(puestos++,m4);
+  }
+  hierba.count=puestos;escena.add(hierba);
+}
+// ---------- Ambiente: pájaros, nubes, polvo, lluvia, charcos ----------
+const pajaros=[];
+for(let i=0;i<14;i++){
+  const g=new THREE.Group();
+  const mat=new THREE.MeshBasicMaterial({color:0x22282e,side:THREE.DoubleSide});
+  const alaGeo=new THREE.PlaneGeometry(1.15,0.3);alaGeo.translate(0.57,0,0);
+  const alaIzq=new THREE.Mesh(alaGeo,mat),alaDer=new THREE.Mesh(alaGeo,mat);
+  alaDer.rotation.y=Math.PI;g.add(alaIzq,alaDer);escena.add(g);
+  pajaros.push({g,alaIzq,alaDer,angulo:Math.random()*Math.PI*2,
+    radio:aleatorio(90,260),altura:aleatorio(38,72),vel:aleatorio(0.02,0.045),
+    centro:{x:aleatorio(-160,160),z:aleatorio(-140,140)},fase:Math.random()*9});
+}
+const nubes=[];
+for(let i=0;i<16;i++){
+  const g=new THREE.Group();
+  const mat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,
+    transparent:true,opacity:0.82,flatShading:true});
+  for(let j=0;j<5;j++){
+    const bola=new THREE.Mesh(new THREE.IcosahedronGeometry(aleatorio(6,13),1),mat);
+    bola.position.set(j*aleatorio(6,10)-18,aleatorio(-1.5,1.5),aleatorio(-5,5));
+    bola.scale.y=0.42;g.add(bola);
+  }
+  g.position.set(aleatorio(-520,520),aleatorio(105,150),aleatorio(-460,460));
+  escena.add(g);nubes.push({g,vel:aleatorio(1.1,2.6),mat});
+}
+// Polvo y hojas flotando cerca del jugador
+const N_POLVO=260,posPolvo=new Float32Array(N_POLVO*3);
+const geoPolvo=new THREE.BufferGeometry();
+geoPolvo.setAttribute('position',new THREE.BufferAttribute(posPolvo,3));
+const polvo=new THREE.Points(geoPolvo,new THREE.PointsMaterial({color:0xe8d9ae,
+  size:0.09,transparent:true,opacity:0.55}));
+polvo.frustumCulled=false;escena.add(polvo);
+// Lluvia (puntos que caen alrededor de la cámara)
+const N_LLUVIA=1400,posLluvia=new Float32Array(N_LLUVIA*3);
+for(let i=0;i<N_LLUVIA;i++){
+  posLluvia[i*3]=aleatorio(-34,34);posLluvia[i*3+1]=aleatorio(0,30);posLluvia[i*3+2]=aleatorio(-34,34);
+}
+const geoLluvia=new THREE.BufferGeometry();
+geoLluvia.setAttribute('position',new THREE.BufferAttribute(posLluvia,3));
+const lluviaPuntos=new THREE.Points(geoLluvia,new THREE.PointsMaterial({color:0xaac8e8,
+  size:0.14,transparent:true,opacity:0.65}));
+lluviaPuntos.frustumCulled=false;lluviaPuntos.visible=false;escena.add(lluviaPuntos);
+let lloviendo=false,proximoClima=performance.now()/1000+aleatorio(90,190);
+// Charcos reflectantes simples en pueblos y carretera
+for(let i=0;i<42;i++){
+  const pueblo=PUEBLOS[entero(0,2)];
+  const x=Math.random()<0.5?aleatorio(-300,300):pueblo.x+aleatorio(-pueblo.radio,pueblo.radio);
+  const z=Math.random()<0.5?aleatorio(-4.5,4.5):pueblo.z+aleatorio(-pueblo.radio,pueblo.radio);
+  const charco=new THREE.Mesh(new THREE.CircleGeometry(aleatorio(1.1,2.7),18),
+    new THREE.MeshStandardMaterial({color:0x39566e,roughness:0.05,metalness:0.85,
+      transparent:true,opacity:0.82}));
+  charco.rotation.x=-Math.PI/2;
+  charco.position.set(x,alturaTerreno(x,z)+0.06,z);
+  escena.add(charco);
+}
+// Rayos de sol falsos (volumetric fake) al amanecer/atardecer
+const rayosSol=new THREE.Group();
+for(let i=0;i<7;i++){
+  const cono=new THREE.Mesh(new THREE.ConeGeometry(aleatorio(7,15),150,12,1,true),
+    new THREE.MeshBasicMaterial({color:0xffd9a0,transparent:true,opacity:0,
+      blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false}));
+  cono.position.set(aleatorio(-190,190),62,aleatorio(-170,170));
+  cono.rotation.z=0.62;rayosSol.add(cono);
+}
+escena.add(rayosSol);
+// Carteles de pueblo en la carretera y escombros/hogueras de saqueadores
+for(const pueblo of PUEBLOS){
+  const poste=new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.11,3.1,8),MAT.metal);
+  poste.position.set(pueblo.x-16,alturaTerreno(pueblo.x-16,8.5)+1.55,8.5);
+  poste.castShadow=true;escena.add(poste);
+  const cartel=rotulo(pueblo.nombre.toUpperCase(),'#f2ead8','#2e4a34');
+  cartel.scale.setScalar(1.25);
+  cartel.position.set(pueblo.x-16,alturaTerreno(pueblo.x-16,8.5)+3.1,8.5);
+  escena.add(cartel);
+}
+const hoguerasSaqueadores=[];
+for(let i=0;i<6;i++){
+  const x=aleatorio(-270,285),z=aleatorio(-230,235);
+  if(PUEBLOS.some(p=>Math.hypot(x-p.x,z-p.z)<p.radio*0.8))continue;
+  const g=new THREE.Group();g.position.set(x,alturaTerreno(x,z),z);
+  for(let j=0;j<7;j++){
+    const piedra=new THREE.Mesh(new THREE.DodecahedronGeometry(0.22,0),MAT.roca);
+    const a=j/7*Math.PI*2;piedra.position.set(Math.cos(a)*0.8,0.12,Math.sin(a)*0.8);g.add(piedra);
+    const escombro=caja(MAT.hormigon,aleatorio(0.5,1.3),0.34,0.6,
+      aleatorio(-3.4,3.4),0.17,aleatorio(-3.4,3.4));
+    escombro.rotation.y=Math.random()*3;g.add(escombro);
+  }
+  const llama=new THREE.Mesh(new THREE.ConeGeometry(0.36,1.05,9),
+    new THREE.MeshStandardMaterial({color:0xff8c2e,emissive:0xff6a00,emissiveIntensity:2.4,
+      transparent:true,opacity:.9}));
+  llama.position.y=0.66;g.add(llama);
+  const luz=new THREE.PointLight(0xff9a3c,15,17,1.9);luz.position.y=1.3;g.add(luz);
+  escena.add(g);hoguerasSaqueadores.push({x,z,llama,luz});
+  crearBotin(x+1.8,z+1.2,['comida','municion','combustible'][entero(0,2)],entero(1,4));
+}
+// Espuma de la orilla
+const espuma=new THREE.Mesh(new THREE.PlaneGeometry(TAM,7),
+  new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.4,depthWrite:false}));
+espuma.rotation.x=-Math.PI/2;espuma.position.set(0,0.52,312);escena.add(espuma);
+
+// ---------- Game feel: destello, antorcha, pasos, gruñidos, música ----------
+const luzBocacha=new THREE.PointLight(0xffb84d,0,15,2);escena.add(luzBocacha);
+let bocachaHasta=0;
+function destelloBocacha(){
+  const dir=direccionCamara();
+  luzBocacha.position.set(jugador.x+dir.x*0.9,jugador.y+1.5,jugador.z+dir.z*0.9);
+  luzBocacha.intensity=42;bocachaHasta=performance.now()+65;
+}
+let antorcha=null,antorchaEncendida=false;
+function alternarAntorcha(){
+  if(!antorcha){
+    if(inventario.madera<2||inventario.tela<1){
+      aviso('Antorcha: 2 madera + 1 tela');return;
+    }
+    inventario.madera-=2;inventario.tela--;
+    const luz=new THREE.PointLight(0xff9a3c,0,19,1.8);
+    const llama=new THREE.Mesh(new THREE.ConeGeometry(0.13,0.42,8),
+      new THREE.MeshStandardMaterial({color:0xffa040,emissive:0xff7a00,emissiveIntensity:3}));
+    antorcha={luz,llama};escena.add(luz,llama);
+    aviso('Antorcha crafteada. G para encender/apagar (atrae infectados de noche).',4);
+  }
+  antorchaEncendida=!antorchaEncendida;sonido('golpe');
+}
+let ultimoPaso=0,ultimoGrunido=0;
+function sonidoPaso(enCarretera){
+  try{
+    audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+    const t=audioCtx.currentTime;
+    const buffer=audioCtx.createBuffer(1,audioCtx.sampleRate*0.09,audioCtx.sampleRate);
+    const datos=buffer.getChannelData(0);
+    for(let i=0;i<datos.length;i++)datos[i]=(Math.random()*2-1)*Math.pow(1-i/datos.length,2);
+    const fuente=audioCtx.createBufferSource();fuente.buffer=buffer;
+    const filtro=audioCtx.createBiquadFilter();filtro.type='lowpass';
+    filtro.frequency.value=enCarretera?1500:520;   // asfalto suena más duro que hierba
+    const g=audioCtx.createGain();g.gain.setValueAtTime(0.12,t);
+    g.gain.exponentialRampToValueAtTime(0.001,t+0.09);
+    fuente.connect(filtro);filtro.connect(g);g.connect(audioCtx.destination);
+    fuente.start(t);
+  }catch(e){}
+}
+function grunidoZombi(distancia){
+  try{
+    audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+    const t=audioCtx.currentTime;
+    const osc=audioCtx.createOscillator();osc.type='sawtooth';
+    osc.frequency.setValueAtTime(aleatorio(62,88),t);
+    osc.frequency.linearRampToValueAtTime(aleatorio(44,58),t+0.55);
+    const filtro=audioCtx.createBiquadFilter();filtro.type='lowpass';filtro.frequency.value=340;
+    const g=audioCtx.createGain();
+    const vol=limitar(1-distancia/46,0,1)*0.11;
+    g.gain.setValueAtTime(0.001,t);
+    g.gain.exponentialRampToValueAtTime(Math.max(vol,0.002),t+0.12);
+    g.gain.exponentialRampToValueAtTime(0.001,t+0.6);
+    osc.connect(filtro);filtro.connect(g);g.connect(audioCtx.destination);
+    osc.start(t);osc.stop(t+0.65);
+  }catch(e){}
+}
+// Música ambiental procedural: pad suave + tensión cerca de zombis + lluvia
+let musica=null;
+function iniciarMusica(){
+  if(musica)return;
+  try{
+    audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+    const gananciaPad=audioCtx.createGain();gananciaPad.gain.value=0.028;
+    gananciaPad.connect(audioCtx.destination);
+    for(const freq of [110,164.8,220]){
+      const osc=audioCtx.createOscillator();osc.type='sine';osc.frequency.value=freq;
+      const lfo=audioCtx.createOscillator();lfo.frequency.value=aleatorio(0.04,0.09);
+      const lfoG=audioCtx.createGain();lfoG.gain.value=1.6;
+      lfo.connect(lfoG);lfoG.connect(osc.frequency);osc.connect(gananciaPad);
+      osc.start();lfo.start();
+    }
+    const tension=audioCtx.createOscillator();tension.type='triangle';tension.frequency.value=58;
+    const gananciaTension=audioCtx.createGain();gananciaTension.gain.value=0;
+    tension.connect(gananciaTension);gananciaTension.connect(audioCtx.destination);
+    tension.start();
+    const buffer=audioCtx.createBuffer(1,audioCtx.sampleRate*2,audioCtx.sampleRate);
+    const datos=buffer.getChannelData(0);
+    for(let i=0;i<datos.length;i++)datos[i]=Math.random()*2-1;
+    const ruido=audioCtx.createBufferSource();ruido.buffer=buffer;ruido.loop=true;
+    const filtroLluvia=audioCtx.createBiquadFilter();filtroLluvia.type='bandpass';
+    filtroLluvia.frequency.value=1700;
+    const gananciaLluvia=audioCtx.createGain();gananciaLluvia.gain.value=0;
+    ruido.connect(filtroLluvia);filtroLluvia.connect(gananciaLluvia);
+    gananciaLluvia.connect(audioCtx.destination);ruido.start();
+    musica={gananciaTension,gananciaLluvia};
+  }catch(e){}
+}
+
+// ---------- Trampas de pinchos ----------
+const trampas=[];
+function colocarTrampa(){
+  if(inventario.madera<6){aviso('Trampa de pinchos: 6 de madera');return;}
+  inventario.madera-=6;
+  const dir=direccionCamara();
+  const x=jugador.x+dir.x*2.2,z=jugador.z+dir.z*2.2;
+  if(modoRed==='invitado'){enviarAlAnfitrion({tipo:'trampa',x,z});aviso('Trampa colocada');return;}
+  crearTrampa(x,z);aviso('Trampa de pinchos colocada');sonido('golpe');
+}
+function crearTrampa(x,z){
+  const g=new THREE.Group();g.position.set(x,alturaTerreno(x,z),z);
+  g.add(caja(MAT.madera,1.7,0.16,1.7,0,0.08,0));
+  for(let i=0;i<9;i++){
+    const pincho=new THREE.Mesh(new THREE.ConeGeometry(0.09,0.62,6),MAT.metal);
+    pincho.position.set(-0.6+(i%3)*0.6,0.42,-0.6+Math.floor(i/3)*0.6);
+    pincho.castShadow=true;g.add(pincho);
+  }
+  escena.add(g);trampas.push({x,z,grupo:g});
+  if(modoRed==='anfitrion')difundir({tipo:'trampaVisual',x,z});
+}
+
+// ---------- Vehículos conducibles ----------
+let vehiculoActual=null;
+function alternarVehiculo(){
+  if(vehiculoActual){
+    const c=vehiculoActual;vehiculoActual=null;
+    jugador.x=c.x+3.2;jugador.z=c.z+1.5;jugador.velocidad=0;
+    aviso('Has bajado del coche');return;
+  }
+  let mejor=null,mejorDist=4.6;
+  for(const c of cochesColocados){
+    const d=distancia2D(jugador,c);
+    if(d<mejorDist){mejorDist=d;mejor=c;}
+  }
+  if(!mejor){aviso('Acércate a un coche y pulsa H para conducir');return;}
+  if(mejor.combustible<=0.5){
+    if(inventario.combustible>0){
+      inventario.combustible--;mejor.combustible+=28;
+      aviso('Has echado combustible al coche');
+    }else{aviso('Sin combustible. Saquea bidones en gasolineras y pueblos.');return;}
+  }
+  vehiculoActual=mejor;
+  aviso(`Conduciendo · combustible ${Math.round(mejor.combustible)}% · W/S acelerar, A/D girar, H bajar`,4.5);
+  sonido('golpe');
+}
+function actualizarVehiculo(dt){
+  const c=vehiculoActual;if(!c)return;
+  const acelera=(teclas.KeyW?1:0)-(teclas.KeyS?0.65:0);
+  c.velocidad+=acelera*13*dt;
+  c.velocidad-=c.velocidad*0.55*dt;
+  c.velocidad=limitar(c.velocidad,-9,24);
+  if(Math.abs(c.velocidad)>0.4){
+    const giro=((teclas.KeyA?1:0)-(teclas.KeyD?1:0))*0.85*dt*Math.sign(c.velocidad);
+    c.rotY+=giro;
+    c.x=limitar(c.x+Math.sin(c.rotY)*c.velocidad*dt,-TAM/2+14,TAM/2-14);
+    c.z=limitar(c.z+Math.cos(c.rotY)*c.velocidad*dt,-TAM/2+14,TAM/2-14);
+    c.combustible=Math.max(0,c.combustible-Math.abs(c.velocidad)*dt*0.055);
+    if(Math.random()<dt*9)   // humo y ruido: atrae infectados cercanos
+      estallar(c.x,alturaTerreno(c.x,c.z)+0.7,c.z,0x8a8a8a,2,1.1,1.6);
+    if(modoRed!=='invitado'&&Math.abs(c.velocidad)>7)
+      for(const zombi of zombis)if(distancia2D(zombi,c)<52){
+        zombi.objetivoRuido={x:c.x,z:c.z};zombi.estado='alerta';
+      }
+    // Atropello
+    if(modoRed!=='invitado')for(const zombi of [...zombis])
+      if(distancia2D(zombi,c)<2.4&&Math.abs(c.velocidad)>6)danarZombi(zombi,85);
+  }
+  const y=alturaTerreno(c.x,c.z);
+  c.grupo.position.set(c.x,y,c.z);c.grupo.rotation.y=c.rotY;
+  if(c.grupoGLB){c.grupoGLB.position.set(c.x,y,c.z);c.grupoGLB.rotation.y=c.rotY+Math.PI/2;}
+  jugador.x=c.x;jugador.z=c.z;jugador.y=y;jugador.velocidad=Math.abs(c.velocidad);
+  grupoJugador.position.set(c.x,y+0.55,c.z);
+  grupoJugador.rotation.y=c.rotY;
+  if(c.combustible<=0&&Math.abs(c.velocidad)<0.6){
+    aviso('El coche se ha quedado sin combustible. H para bajar.');
+  }
+}
+
+// ---------- Mapa (tecla M, sin marcador del hijo) ----------
+function alternarMapa(){
+  if(panelAbierto==='mapaPanel'){
+    $('mapaPanel').style.display='none';panelAbierto=null;return;
+  }
+  if(panelAbierto)$(panelAbierto).style.display='none';
+  panelAbierto='mapaPanel';
+  dibujarMapa();
+  $('mapaPanel').style.display='block';
+}
+function dibujarMapa(){
+  const lienzo=$('mapaCanvas'),g=lienzo.getContext('2d');
+  const S=520,escala=S/TAM;
+  const px=x=>(x+TAM/2)*escala,pz=z=>(z+TAM/2)*escala;
+  g.fillStyle='#31402c';g.fillRect(0,0,S,S);
+  g.fillStyle='#dcc493';g.fillRect(0,pz(268),S,S-pz(268));          // playa
+  g.fillStyle='#1d7f9e';g.fillRect(0,pz(300),S,S-pz(300));          // mar
+  g.strokeStyle='#4a4a4f';g.lineWidth=5;
+  g.beginPath();g.moveTo(0,pz(0));g.lineTo(S,pz(0));g.stroke();     // carretera
+  for(const pueblo of PUEBLOS){
+    g.strokeStyle='rgba(74,74,79,.85)';g.lineWidth=3;
+    g.beginPath();g.moveTo(px(pueblo.x),pz(0));g.lineTo(px(pueblo.x),pz(pueblo.z));g.stroke();
+    g.fillStyle='rgba(232,226,212,.16)';
+    g.beginPath();g.arc(px(pueblo.x),pz(pueblo.z),pueblo.radio*escala,0,7);g.fill();
+    g.fillStyle='#e8e2d4';g.font='bold 13px system-ui';g.textAlign='center';
+    g.fillText(pueblo.nombre,px(pueblo.x),pz(pueblo.z)-pueblo.radio*escala-5);
+    g.fillStyle='#ffd98a';g.beginPath();g.arc(px(pueblo.x),pz(pueblo.z),3.5,0,7);g.fill();
+  }
+  g.fillStyle='#e8e2d4';g.font='11px system-ui';g.textAlign='left';
+  g.fillText('✈ accidente',px(SPAWN.x)+6,pz(SPAWN.z));
+  if(asentamiento){
+    g.fillStyle='#ff9a3c';g.font='bold 13px system-ui';
+    g.fillText('⌂ tu asentamiento',px(asentamiento.x)+7,pz(asentamiento.z));
+    g.beginPath();g.arc(px(asentamiento.x),pz(asentamiento.z),4.5,0,7);g.fill();
+  }
+  for(const remoto of jugadoresRemotos.values()){
+    g.fillStyle='#7fd4ff';g.beginPath();g.arc(px(remoto.x),pz(remoto.z),4,0,7);g.fill();
+    g.fillText(remoto.nombre,px(remoto.x)+7,pz(remoto.z));
+  }
+  // Tu posición con flecha de rumbo
+  g.save();g.translate(px(jugador.x),pz(jugador.z));g.rotate(-camYaw+Math.PI);
+  g.fillStyle='#fff';g.beginPath();
+  g.moveTo(0,-9);g.lineTo(6,7);g.lineTo(-6,7);g.closePath();g.fill();g.restore();
+  g.fillStyle='#fff';g.font='bold 12px system-ui';g.fillText('TÚ',px(jugador.x)+9,pz(jugador.z)+4);
+  g.fillStyle='#ffd98a';g.font='bold 16px Georgia,serif';g.fillText('N ↑',S-42,26);
+}
+
+// ---------- Guardado en localStorage ----------
+const CLAVE_GUARDADO='tierra-muerta-3d-partida';
+let ultimoGuardado=0;
+function guardarPartida(){
+  if(modoRed==='invitado')return;    // el invitado no sobrescribe su partida solo
+  try{
+    localStorage.setItem(CLAVE_GUARDADO,JSON.stringify({
+      jugador:{x:jugador.x,z:jugador.z,vida:jugador.vida,hambre:jugador.hambre,
+        sed:jugador.sed,energia:jugador.energia,arma:jugador.arma},
+      inventario,mochilaNivel,horaDecimal,dia,hijoRescatado,
+      asentamiento:asentamiento?{x:asentamiento.x,z:asentamiento.z,
+        muros:asentamiento.muros,huertos:asentamiento.huertos.length}:null,
+      supervivientes:supervivientes.map(s=>({x:s.x,z:s.z,estado:s.estado}))
+    }));
+  }catch(e){}
+}
+function cargarPartida(){
+  try{
+    const datos=JSON.parse(localStorage.getItem(CLAVE_GUARDADO));
+    if(!datos)return false;
+    Object.assign(jugador,datos.jugador);
+    jugador.y=alturaTerreno(jugador.x,jugador.z);
+    Object.assign(inventario,datos.inventario);
+    mochilaNivel=datos.mochilaNivel||0;
+    horaDecimal=datos.horaDecimal??7.6;dia=datos.dia||1;
+    hijoRescatado=!!datos.hijoRescatado;
+    if(datos.asentamiento){
+      crearAsentamiento(datos.asentamiento.x,datos.asentamiento.z);
+      for(let i=0;i<datos.asentamiento.muros;i++){asentamiento.muros++;construirMuros();}
+      asentamiento.nivel=1+asentamiento.muros;
+      for(let i=0;i<datos.asentamiento.huertos;i++)construirHuerto();
+    }
+    datos.supervivientes?.forEach((guardado,i)=>{
+      const s=supervivientes[i];if(!s)return;
+      s.x=guardado.x;s.z=guardado.z;
+      s.estado=s.esHijo?(hijoRescatado?'siguiendo':'esperando'):guardado.estado;
+    });
+    cambiarArma(jugador.arma||'pistola');
+    return true;
+  }catch(e){return false;}
+}
+
+// ---------- Eventos aleatorios ----------
+let proximoEvento=performance.now()/1000+aleatorio(130,210);
+function actualizarEventos(dt,esNoche){
+  const ahora=performance.now()/1000;
+  // Clima: lluvia ocasional
+  if(ahora>proximoClima){
+    lloviendo=!lloviendo&&Math.random()<0.62;
+    proximoClima=ahora+aleatorio(75,170);
+    if(lloviendo&&jugando)aviso('Empieza a llover sobre el valle…',3.6);
+  }
+  if(!jugando||modoRed==='invitado'||ahora<proximoEvento)return;
+  proximoEvento=ahora+aleatorio(150,260);
+  const evento=Math.random();
+  if(evento<0.45){
+    // Horda lejana que se acerca a tu posición
+    const anguloBase=Math.random()*Math.PI*2;
+    const n=entero(7,12);
+    for(let i=0;i<n;i++){
+      const a=anguloBase+aleatorio(-0.5,0.5),r=aleatorio(85,125);
+      const zombi=crearZombi(Math.random()<0.25?'corredor':'normal',
+        limitar(jugador.x+Math.cos(a)*r,-300,300),
+        limitar(jugador.z+Math.sin(a)*r,-300,300));
+      zombi.objetivoRuido={x:jugador.x,z:jugador.z};zombi.estado='alerta';
+      if(window.__sustituirZombiNuevo)window.__sustituirZombiNuevo(zombi);
+    }
+    aviso('Se oyen gruñidos a lo lejos… una horda se acerca.',5);
+    sonido('zombi');
+  }else if(evento<0.75){
+    lloviendo=true;proximoClima=ahora+aleatorio(60,110);
+    aviso('Tormenta repentina. Busca refugio o sigue: la lluvia calma la sed.',4.5);
+  }else{
+    const pueblo=PUEBLOS[entero(0,2)];
+    for(let i=0;i<4;i++){
+      const zombi=crearZombi('policia',pueblo.x+aleatorio(-24,24),pueblo.z+aleatorio(-24,24));
+      if(window.__sustituirZombiNuevo)window.__sustituirZombiNuevo(zombi);
+    }
+    aviso(`Saqueadores infectados han tomado parte de ${pueblo.nombre}.`,5);
+  }
+  if(modoRed==='anfitrion')difundir({tipo:'clima',lloviendo});
+}
+
+// ---------- Actualización de ambiente y game feel ----------
+function actualizarAmbiente(dt,tiempo,esNoche){
+  retroceso=Math.max(0,retroceso-dt*7);
+  sacudida=Math.max(0,sacudida-dt*2.6);
+  if(performance.now()>bocachaHasta)luzBocacha.intensity=0;
+  const shader=materialHierbaInst?.userData.shader;
+  if(shader)shader.uniforms.uTiempo.value=tiempo;
+  // Pájaros en círculos (de día)
+  for(const p of pajaros){
+    p.g.visible=!esNoche;
+    if(esNoche)continue;
+    p.angulo+=p.vel*dt;
+    p.g.position.set(p.centro.x+Math.cos(p.angulo)*p.radio,
+      p.altura+Math.sin(tiempo*0.7+p.fase)*2.4,
+      p.centro.z+Math.sin(p.angulo)*p.radio);
+    p.g.rotation.y=-p.angulo;
+    const aleteo=Math.sin(tiempo*9+p.fase)*0.75;
+    p.alaIzq.rotation.z=aleteo;p.alaDer.rotation.z=-aleteo;
+  }
+  // Nubes a la deriva, más oscuras con lluvia/noche
+  for(const n of nubes){
+    n.g.position.x+=n.vel*dt;
+    if(n.g.position.x>560)n.g.position.x=-560;
+    n.mat.color.setHex(lloviendo?0x8a949e:(esNoche?0x3a4450:0xffffff));
+    n.mat.opacity=lloviendo?0.94:0.82;
+  }
+  // Mar con olas y espuma que respira en la orilla
+  const mar=window.__mar;
+  if(mar){
+    const pos=mar.geometry.attributes.position;
+    for(let i=0;i<pos.count;i++){
+      const x=pos.getX(i),y=pos.getY(i);
+      pos.setZ(i,Math.sin(x*0.045+tiempo*1.5)*0.32+Math.cos(y*0.06+tiempo*1.1)*0.26);
+    }
+    pos.needsUpdate=true;
+  }
+  espuma.position.z=312+Math.sin(tiempo*0.55)*3.4;
+  espuma.material.opacity=0.3+Math.sin(tiempo*0.55+1.2)*0.16;
+  // Polvo/hojas alrededor del jugador
+  const foco=jugando?jugador:{x:-150,z:-55};
+  for(let i=0;i<N_POLVO;i++){
+    if(posPolvo[i*3+1]===0||Math.random()<dt*0.25){
+      posPolvo[i*3]=foco.x+aleatorio(-26,26);
+      posPolvo[i*3+1]=alturaTerreno(foco.x,foco.z)+aleatorio(0.3,4.6);
+      posPolvo[i*3+2]=foco.z+aleatorio(-26,26);
+    }
+    posPolvo[i*3]+=dt*1.3;posPolvo[i*3+1]+=Math.sin(tiempo*2+i)*dt*0.35;
+  }
+  geoPolvo.attributes.position.needsUpdate=true;
+  // Lluvia
+  lluviaPuntos.visible=lloviendo;
+  if(lloviendo){
+    lluviaPuntos.position.set(foco.x,alturaTerreno(foco.x,foco.z),foco.z);
+    for(let i=0;i<N_LLUVIA;i++){
+      posLluvia[i*3+1]-=dt*26;posLluvia[i*3]+=dt*3.2;
+      if(posLluvia[i*3+1]<0){posLluvia[i*3+1]=30;posLluvia[i*3]=aleatorio(-34,34);}
+    }
+    geoLluvia.attributes.position.needsUpdate=true;
+    if(jugando)jugador.sed=Math.min(100,jugador.sed+dt*0.5);  // beber de la lluvia
+  }
+  // Rayos de sol al amanecer y atardecer
+  const dorado=Math.max(0,1-Math.abs(horaDecimal-7.4)/1.5)
+              +Math.max(0,1-Math.abs(horaDecimal-18.6)/1.5);
+  for(const cono of rayosSol.children)cono.material.opacity=limitar(dorado,0,1)*0.055;
+  // Hogueras de saqueadores
+  for(const h of hoguerasSaqueadores){
+    h.llama.scale.set(1+Math.sin(tiempo*11+h.x)*0.15,1+Math.sin(tiempo*13+h.z)*0.22,1);
+    h.luz.intensity=13+Math.sin(tiempo*12+h.x)*4;
+  }
+  // Antorcha en la mano
+  if(antorcha){
+    const dir=direccionCamara();
+    const x=jugador.x+dir.x*0.55,z=jugador.z+dir.z*0.55;
+    antorcha.luz.position.set(x,jugador.y+1.55,z);
+    antorcha.llama.position.set(x,jugador.y+1.5,z);
+    antorcha.luz.intensity=antorchaEncendida?17+Math.sin(tiempo*13)*3:0;
+    antorcha.llama.visible=antorchaEncendida;
+    if(antorchaEncendida&&esNoche&&modoRed!=='invitado')
+      for(const zombi of zombis)if(distancia2D(zombi,jugador)<24){
+        zombi.objetivoRuido={x:jugador.x,z:jugador.z};zombi.estado='alerta';
+      }
+  }
+  // Pasos según superficie y gruñidos cercanos
+  if(jugando&&jugador.velocidad>0.8&&!vehiculoActual){
+    const intervalo=jugador.velocidad>5.4?0.31:0.44;
+    if(tiempo-ultimoPaso>intervalo){
+      ultimoPaso=tiempo;
+      sonidoPaso(Math.abs(jugador.z)<6);
+    }
+  }
+  let zombiCercano=Infinity;
+  for(const zombi of zombis)zombiCercano=Math.min(zombiCercano,distancia2D(zombi,jugador));
+  if(jugando&&zombiCercano<46&&tiempo-ultimoGrunido>aleatorio(2.6,5)){
+    ultimoGrunido=tiempo;grunidoZombi(zombiCercano);
+  }
+  if(musica){
+    const tension=jugando?limitar(1-zombiCercano/52,0,1):0;
+    musica.gananciaTension.gain.value+=(tension*0.05-musica.gananciaTension.gain.value)*dt*1.6;
+    const objetivoLluvia=lloviendo?0.045:0;
+    musica.gananciaLluvia.gain.value+=(objetivoLluvia-musica.gananciaLluvia.gain.value)*dt*1.2;
+  }
+  // Trampas: dañan al zombi que pisa (solo simula anfitrión/solo)
+  if(modoRed!=='invitado')for(let i=trampas.length-1;i>=0;i--){
+    const trampa=trampas[i];
+    const zombi=zombis.find(z=>distancia2D(z,trampa)<1.15);
+    if(zombi){
+      danarZombi(zombi,95);
+      escena.remove(trampa.grupo);trampas.splice(i,1);
+      if(modoRed==='anfitrion')difundir({tipo:'trampaUsada',x:trampa.x,z:trampa.z});
+    }
+  }
+  // Guardado automático
+  if(jugando&&tiempo-ultimoGuardado>20){ultimoGuardado=tiempo;guardarPartida();}
+}
+
+// ============================================================
+//  COOPERATIVO PeerJS: código de 6 letras, anfitrión autoritativo
+//  - Cada jugador mueve su personaje y lo envía 10 veces/s.
+//  - El anfitrión simula zombis, supervivientes, hijo, botín y
+//    asentamiento, y difunde instantáneas 5 veces/s.
+//  - Los invitados disparan/saquean/reclutan pidiéndoselo al
+//    anfitrión, que valida y responde.
+// ============================================================
+let peer=null,conexionAnfitrion=null,codigoPartida='',miNombre='Superviviente';
+const conexionesInvitados=new Map();   // id -> conexión PeerJS (solo anfitrión)
+let ultimoEnvioJugador=0,ultimaInstantanea=0;
+const PREFIJO_PEER='tierra-muerta-ignacio-';
+function generarCodigo(){
+  const letras='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  let codigo='';for(let i=0;i<6;i++)codigo+=letras[entero(0,letras.length-1)];
+  return codigo;
+}
+function mostrarCodigo(texto){
+  const el=$('codigoPartida');
+  el.innerHTML=texto;el.style.display='block';
+}
+function difundir(mensaje){
+  for(const conexion of conexionesInvitados.values())
+    if(conexion.open)conexion.send(mensaje);
+}
+function enviarAInvitado(id,mensaje){
+  const conexion=conexionesInvitados.get(id);
+  if(conexion&&conexion.open)conexion.send(mensaje);
+}
+function enviarAlAnfitrion(mensaje){
+  if(conexionAnfitrion&&conexionAnfitrion.open)conexionAnfitrion.send(mensaje);
+}
+function etiquetaNombre(nombre){
+  const c=document.createElement('canvas');c.width=256;c.height=64;
+  const g=c.getContext('2d');
+  g.font='bold 30px system-ui';g.textAlign='center';
+  g.shadowColor='#000';g.shadowBlur=7;g.fillStyle='#fff';
+  g.fillText(nombre.slice(0,16),128,40);
+  const textura=new THREE.CanvasTexture(c);textura.colorSpace=THREE.SRGBColorSpace;
+  const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:textura,depthTest:false}));
+  sprite.scale.set(2.1,0.53,1);sprite.position.y=2.25;
+  return sprite;
+}
+function asegurarRemoto(id,nombre){
+  let remoto=jugadoresRemotos.get(id);
+  if(!remoto){
+    const colores=[0xb3541e,0x2e6b8a,0x7a4a7e,0x4a7a3a,0xa63d40,0x3d6ba6,0x8a6d2e];
+    let hash=0;for(const ch of String(id))hash+=ch.charCodeAt(0);
+    const visual=humanoide({camisa:colores[hash%colores.length]});
+    const grupo=new THREE.Group();grupo.add(visual.grupo);
+    grupo.add(etiquetaNombre(nombre||'Superviviente'));
+    escena.add(grupo);
+    remoto={id,x:SPAWN.x,z:SPAWN.z,rot:0,nombre:nombre||'Superviviente',
+      grupo,visual,velocidad:0,arma:'pistola',tx:SPAWN.x,tz:SPAWN.z,trot:0};
+    jugadoresRemotos.set(id,remoto);
+  }
+  if(nombre)remoto.nombre=nombre;
+  return remoto;
+}
+function quitarRemoto(id){
+  const remoto=jugadoresRemotos.get(id);
+  if(remoto){escena.remove(remoto.grupo);jugadoresRemotos.delete(id);}
+}
+function crearPartidaCoop(nombre){
+  miNombre=nombre||'Anfitrión';
+  modoRed='anfitrion';
+  codigoPartida=generarCodigo();
+  peer=new Peer(PREFIJO_PEER+codigoPartida.toLowerCase());
+  peer.on('open',()=>{
+    mostrarCodigo(`Código de partida<br><b>${codigoPartida}</b>`);
+    aviso(`Partida creada. Comparte el código ${codigoPartida} con tus amigos (máx. 8).`,6);
+  });
+  peer.on('connection',conexion=>{
+    if(conexionesInvitados.size>=7){conexion.close();return;}   // máximo 8 en total
+    conexionesInvitados.set(conexion.peer,conexion);
+    conexion.on('data',mensaje=>procesarMensajeInvitado(conexion.peer,mensaje));
+    conexion.on('close',()=>{
+      conexionesInvitados.delete(conexion.peer);
+      const remoto=jugadoresRemotos.get(conexion.peer);
+      if(remoto)aviso(`${remoto.nombre} ha salido de la partida.`,3.6);
+      quitarRemoto(conexion.peer);
+    });
+  });
+  peer.on('error',e=>{
+    if(e.type==='unavailable-id'){codigoPartida=generarCodigo();crearPartidaCoop(nombre);}
+    else aviso('Error de red cooperativa: '+e.type,5);
+  });
+}
+function unirsePartidaCoop(codigo,nombre){
+  miNombre=nombre||'Invitado';
+  modoRed='invitado';
+  codigoPartida=codigo.toUpperCase();
+  peer=new Peer();
+  peer.on('open',()=>{
+    conexionAnfitrion=peer.connect(PREFIJO_PEER+codigoPartida.toLowerCase(),{reliable:true});
+    conexionAnfitrion.on('open',()=>{
+      mostrarCodigo(`Cooperativo<br><b>${codigoPartida}</b>`);
+      aviso('Conectado a la partida del anfitrión.',4);
+      enviarAlAnfitrion({tipo:'hola',nombre:miNombre});
+    });
+    conexionAnfitrion.on('data',procesarMensajeAnfitrion);
+    conexionAnfitrion.on('close',()=>aviso('Se ha perdido la conexión con el anfitrión.',6));
+  });
+  peer.on('error',e=>aviso('No se pudo unir: revisa el código ('+e.type+')',5));
+}
+// --- Anfitrión: mensajes de invitados ---
+function procesarMensajeInvitado(id,m){
+  if(!m||!m.tipo)return;
+  if(m.tipo==='hola'){
+    asegurarRemoto(id,m.nombre);
+    aviso(`${m.nombre} se ha unido a la partida.`,4);
+    enviarAInvitado(id,{tipo:'bienvenida',horaDecimal,dia,hijoRescatado,lloviendo,
+      botinesRecogidos:botines.filter(b=>b.recogido).map(b=>b.id)});
+    return;
+  }
+  const remoto=asegurarRemoto(id,m.nombre);
+  if(m.tipo==='estado'){
+    remoto.tx=m.x;remoto.tz=m.z;remoto.trot=m.rot;
+    remoto.velocidad=m.velocidad;remoto.arma=m.arma;
+    if(remoto.x===SPAWN.x&&remoto.z===SPAWN.z){remoto.x=m.x;remoto.z=m.z;}
+  }else if(m.tipo==='disparo'||m.tipo==='golpe'){
+    // Ruido e impacto calculados por el anfitrión
+    for(const zombi of zombis)if(Math.hypot(zombi.x-m.x,zombi.z-m.z)<(m.tipo==='disparo'?88:12)){
+      zombi.objetivoRuido={x:m.x,z:m.z};zombi.estado='alerta';
+    }
+    let mejor=null,mejorDist=m.tipo==='disparo'?70:2.8;
+    for(const zombi of zombis){
+      const dx=zombi.x-m.x,dz=zombi.z-m.z,dist=Math.hypot(dx,dz);
+      if(dist>mejorDist||dist<0.1)continue;
+      const avance=dx*m.dirX+dz*m.dirZ;
+      const perpendicular=Math.abs(dx*m.dirZ-dz*m.dirX);
+      if(avance>0&&perpendicular<(m.tipo==='disparo'?0.75:1.4)){mejor=zombi;mejorDist=dist;}
+    }
+    if(mejor)danarZombi(mejor,m.tipo==='disparo'?(Math.random()<0.18?95:38):46);
+  }else if(m.tipo==='saquear'){
+    const botin=botines.find(b=>b.id===m.botinId);
+    if(botin&&!botin.recogido&&Math.hypot(botin.x-remoto.x,botin.z-remoto.z)<6){
+      botin.recogido=true;escena.remove(botin.grupo);
+      enviarAInvitado(id,{tipo:'botin',botinTipo:botin.tipo,cantidad:botin.cantidad});
+      difundir({tipo:'botinRecogido',botinId:botin.id});
+    }
+  }else if(m.tipo==='reclutar'){
+    const s=supervivientes[m.indice];
+    if(s&&s.estado==='libre'){s.estado='siguiendo';s.liderId=id;
+      difundir({tipo:'aviso',texto:`${s.nombre} se une al grupo.`});}
+  }else if(m.tipo==='asentamiento'){
+    if(!asentamiento){
+      crearAsentamiento(m.x,m.z);
+      enviarAInvitado(id,{tipo:'asentamientoOk'});
+      difundir({tipo:'aviso',texto:'El grupo tiene un asentamiento.'});
+    }
+  }else if(m.tipo==='trampa'){
+    crearTrampa(m.x,m.z);
+  }else if(m.tipo==='huerto'&&asentamiento){
+    construirHuerto();
+    enviarAInvitado(id,{tipo:'gastoMadera',cantidad:10});
+    difundir({tipo:'aviso',texto:'Nuevo huerto en el asentamiento.'});
+  }else if(m.tipo==='muros'&&asentamiento){
+    asentamiento.muros++;asentamiento.nivel=1+asentamiento.muros;construirMuros();
+    enviarAInvitado(id,{tipo:'gastoMadera',cantidad:14+(asentamiento.muros-1)*10});
+    difundir({tipo:'aviso',texto:'Muros del asentamiento mejorados.'});
+  }
+}
+// --- Invitado: mensajes del anfitrión ---
+function procesarMensajeAnfitrion(m){
+  if(!m||!m.tipo)return;
+  if(m.tipo==='bienvenida'){
+    horaDecimal=m.horaDecimal;dia=m.dia;hijoRescatado=m.hijoRescatado;lloviendo=m.lloviendo;
+    for(const idBotin of m.botinesRecogidos||[]){
+      const botin=botines.find(b=>b.id===idBotin);
+      if(botin&&!botin.recogido){botin.recogido=true;escena.remove(botin.grupo);}
+    }
+  }else if(m.tipo==='instantanea'){
+    horaDecimal=m.horaDecimal;dia=m.dia;
+    if(m.hijoRescatado&&!hijoRescatado){
+      hijoRescatado=true;objetivo('Protege a tu hijo y haz crecer el asentamiento');
+      aviso('¡Habéis encontrado a tu hijo!',5);
+    }
+    // Zombis: crear/mover/quitar según el anfitrión
+    const idsVivos=new Set();
+    for(const [id,tipo,x,z,rot,vida] of m.zombis){
+      idsVivos.add(id);
+      let zombi=zombis.find(zb=>zb.id===id);
+      if(!zombi){
+        zombi=crearZombi(tipo,x,z);zombi.id=id;
+        contadorZombi=Math.max(contadorZombi,id+1);
+        if(window.__sustituirZombiNuevo)window.__sustituirZombiNuevo(zombi);
+      }
+      zombi.tx=x;zombi.tz=z;zombi.trot=rot;zombi.vida=vida;
+    }
+    for(let i=zombis.length-1;i>=0;i--)if(!idsVivos.has(zombis[i].id)){
+      escena.remove(zombis[i].grupo);zombis.splice(i,1);
+    }
+    m.supervivientes.forEach(([x,z,rot,estado],i)=>{
+      const s=supervivientes[i];if(!s)return;
+      s.tx=x;s.tz=z;s.trot=rot;s.estado=estado;
+    });
+    if(m.asentamiento){
+      if(!asentamiento)crearAsentamiento(m.asentamiento.x,m.asentamiento.z);
+      while(asentamiento.muros<m.asentamiento.muros){asentamiento.muros++;construirMuros();}
+      while(asentamiento.huertos.length<m.asentamiento.huertos)construirHuerto();
+      asentamiento.nivel=1+asentamiento.muros;
+    }
+    // Otros jugadores (incluido el anfitrión)
+    const idsJugadores=new Set();
+    for(const j of m.jugadores){
+      if(j.id===peer.id)continue;
+      idsJugadores.add(j.id);
+      const remoto=asegurarRemoto(j.id,j.nombre);
+      remoto.tx=j.x;remoto.tz=j.z;remoto.trot=j.rot;
+      remoto.velocidad=j.velocidad;remoto.arma=j.arma;
+    }
+    for(const id of [...jugadoresRemotos.keys()])
+      if(!idsJugadores.has(id))quitarRemoto(id);
+  }else if(m.tipo==='botin'){
+    if(m.botinTipo==='mochila'){
+      if(mochilaNivel<3){mochilaNivel++;
+        aviso(`${NOMBRES_MOCHILA[mochilaNivel]} equipada: ${CAPACIDADES[mochilaNivel]} kg`,4.5);}
+    }else{
+      inventario[m.botinTipo]+=m.cantidad;
+      aviso(`+${m.cantidad} ${RECURSOS[m.botinTipo].nombre.toLowerCase()}`,1.8);
+    }
+    sonido('logro');
+  }else if(m.tipo==='botinRecogido'){
+    const botin=botines.find(b=>b.id===m.botinId);
+    if(botin&&!botin.recogido){botin.recogido=true;escena.remove(botin.grupo);}
+  }else if(m.tipo==='dano'){
+    danarJugador(m.cantidad);
+  }else if(m.tipo==='gastoMadera'){
+    inventario.madera=Math.max(0,inventario.madera-m.cantidad);sonido('logro');
+  }else if(m.tipo==='trazadora'){
+    trazadora(new THREE.Vector3(m.x1,m.y1,m.z1),new THREE.Vector3(m.x2,m.y2,m.z2));
+  }else if(m.tipo==='asentamientoOk'){
+    inventario.madera=Math.max(0,inventario.madera-20);
+    aviso('Asentamiento creado para el grupo.',4);
+  }else if(m.tipo==='trampaVisual'){
+    crearTrampaLocal(m.x,m.z);
+  }else if(m.tipo==='trampaUsada'){
+    const i=trampas.findIndex(t=>Math.hypot(t.x-m.x,t.z-m.z)<0.6);
+    if(i>=0){escena.remove(trampas[i].grupo);trampas.splice(i,1);}
+  }else if(m.tipo==='clima'){
+    lloviendo=m.lloviendo;
+  }else if(m.tipo==='aviso'){
+    aviso(m.texto,4);
+  }
+}
+function crearTrampaLocal(x,z){   // visual sin difundir (invitado)
+  const antes=modoRed;modoRed='solo';crearTrampa(x,z);modoRed=antes;
+}
+// --- Red por fotograma: enviar estado e instantáneas, interpolar remotos ---
+function actualizarRed(dt,tiempo){
+  // Interpolar personajes remotos y animarlos
+  for(const remoto of jugadoresRemotos.values()){
+    const k=Math.min(dt*9,1);
+    remoto.x+=(remoto.tx-remoto.x)*k;
+    remoto.z+=(remoto.tz-remoto.z)*k;
+    let dif=remoto.trot-remoto.grupo.rotation.y;
+    while(dif>Math.PI)dif-=Math.PI*2;while(dif<-Math.PI)dif+=Math.PI*2;
+    remoto.grupo.rotation.y+=dif*k;
+    remoto.grupo.position.set(remoto.x,alturaTerreno(remoto.x,remoto.z),remoto.z);
+    animarHumanoide(remoto.visual,remoto.velocidad||0,tiempo);
+  }
+  if(modoRed==='solo'||!jugando)return;
+  if(tiempo-ultimoEnvioJugador>0.1){
+    ultimoEnvioJugador=tiempo;
+    const estado={tipo:'estado',nombre:miNombre,x:jugador.x,z:jugador.z,
+      rot:grupoJugador.rotation.y,velocidad:jugador.velocidad,arma:jugador.arma};
+    if(modoRed==='invitado')enviarAlAnfitrion(estado);
+  }
+  if(modoRed==='anfitrion'&&tiempo-ultimaInstantanea>0.2){
+    ultimaInstantanea=tiempo;
+    // Rescate del hijo si cualquier jugador llega hasta él
+    if(!hijoRescatado)for(const remoto of jugadoresRemotos.values())
+      if(distancia2D(remoto,hijo)<3.2){
+        hijoRescatado=true;hijo.estado='siguiendo';
+        aviso(`¡${remoto.nombre} ha encontrado a tu hijo!`,6);
+        objetivo('Crea un asentamiento (20 madera, tecla B) y protege a tu hijo');
+      }
+    const jugadores=[{id:peer?peer.id:'anfitrion',nombre:miNombre,
+      x:jugador.x,z:jugador.z,rot:grupoJugador.rotation.y,
+      velocidad:jugador.velocidad,arma:jugador.arma}];
+    for(const remoto of jugadoresRemotos.values())
+      jugadores.push({id:remoto.id,nombre:remoto.nombre,x:remoto.x,z:remoto.z,
+        rot:remoto.grupo.rotation.y,velocidad:remoto.velocidad,arma:remoto.arma});
+    difundir({tipo:'instantanea',horaDecimal,dia,hijoRescatado,
+      zombis:zombis.map(z=>[z.id,z.tipo,Math.round(z.x*10)/10,Math.round(z.z*10)/10,
+        Math.round(z.grupo.rotation.y*100)/100,Math.round(z.vida)]),
+      supervivientes:supervivientes.map(s=>[Math.round(s.x*10)/10,Math.round(s.z*10)/10,
+        Math.round(s.grupo.rotation.y*100)/100,s.estado]),
+      asentamiento:asentamiento?{x:asentamiento.x,z:asentamiento.z,
+        muros:asentamiento.muros,huertos:asentamiento.huertos.length}:null,
+      jugadores});
+  }
+  // Invitado: interpolar zombis y supervivientes del anfitrión
+  if(modoRed==='invitado'){
+    const k=Math.min(dt*7,1);
+    for(const zombi of zombis){
+      zombi.x+=(zombi.tx-zombi.x)*k;zombi.z+=(zombi.tz-zombi.z)*k;
+      zombi.grupo.position.set(zombi.x,alturaTerreno(zombi.x,zombi.z),zombi.z);
+      zombi.grupo.rotation.y=zombi.trot;
+      zombi.grupo.rotation.z=Math.sin(tiempo*2.6+zombi.fase)*0.045;
+      if(zombi.glb)reproducir(zombi,'zombie shamble',zombi.tipo==='corredor'?1.7:1);
+      else animarHumanoide(zombi.visual,1.6,tiempo+zombi.fase);
+    }
+    for(const s of supervivientes){
+      if(s.tx===undefined)continue;
+      s.x+=(s.tx-s.x)*k;s.z+=(s.tz-s.z)*k;
+      s.grupo.position.set(s.x,alturaTerreno(s.x,s.z),s.z);
+      s.grupo.rotation.y=s.trot||0;
+      if(s.glb)reproducir(s,'walk');else animarHumanoide(s.visual,1.4,tiempo+s.fase);
+    }
+  }
+}
+// Zombis nuevos de eventos también con modelo GLB si ya cargó
+window.__sustituirZombiNuevo=zombi=>{
+  if(typeof sustituirPersonaje==='function')
+    sustituirPersonaje(zombi,RUTAS.zombi(zombi.def.modelo),1.8*zombi.def.escala);
+};
 
 // ---------- Bucle principal ----------
 const reloj=new THREE.Clock();
@@ -1838,9 +2813,20 @@ function bucle(){
   const dt=Math.min(reloj.getDelta(),0.05);
   tiempoTotal+=dt;
   const esNoche=actualizarCielo(dt);
-  if(jugando&&!panelAbierto)actualizarJugador(dt,tiempoTotal);
-  actualizarZombis(dt,tiempoTotal,esNoche);
-  actualizarSupervivientes(dt,tiempoTotal);
+  if(jugando&&!panelAbierto&&!vehiculoActual)actualizarJugador(dt,tiempoTotal);
+  if(vehiculoActual&&jugando&&!panelAbierto){
+    actualizarVehiculo(dt);
+    jugador.hambre=Math.max(0,jugador.hambre-dt*0.32);
+    jugador.sed=Math.max(0,jugador.sed-dt*0.42);
+    detectarInteraccion();
+  }
+  if(modoRed!=='invitado'){
+    actualizarZombis(dt,tiempoTotal,esNoche);
+    actualizarSupervivientes(dt,tiempoTotal);
+  }
+  actualizarEventos(dt,esNoche);
+  actualizarAmbiente(dt,tiempoTotal,esNoche);
+  actualizarRed(dt,tiempoTotal);
   for(const mixer of mezcladores)mixer.update(dt);
   for(const botin of botines){
     if(botin.recogido)continue;
@@ -1861,17 +2847,43 @@ function bucle(){
 // ---------- Pantalla de título ----------
 $('btnAyuda').addEventListener('click',()=>{$('ayuda').style.display='block';});
 $('btnCerrarAyuda').addEventListener('click',()=>{$('ayuda').style.display='none';});
-$('btnJugar').addEventListener('click',()=>{
+function empezarPartida(mensaje){
   $('titulo').style.display='none';
   $('ayuda').style.display='none';
   $('hud').style.display='block';
   jugando=true;
+  iniciarMusica();
   grupoJugador.position.set(jugador.x,jugador.y,jugador.z);
   camara.position.set(jugador.x+9,jugador.y+5,jugador.z+9);
-  objetivo('Encuentra a tu hijo');
-  aviso('Has sobrevivido al accidente. Tu hijo no está… encuéntralo.',5.5);
+  objetivo(hijoRescatado?'Protege a tu hijo y haz crecer el asentamiento':'Encuentra a tu hijo');
+  aviso(mensaje,5.5);
   canvas.requestPointerLock();
+}
+$('btnJugar').addEventListener('click',()=>{
+  modoRed='solo';
+  empezarPartida('Has sobrevivido al accidente. Tu hijo no está… encuéntralo.');
 });
+if(localStorage.getItem(CLAVE_GUARDADO))$('btnContinuar').style.display='';
+$('btnContinuar').addEventListener('click',()=>{
+  modoRed='solo';
+  if(cargarPartida())empezarPartida('Partida cargada. Día '+dia+' en el valle.');
+  else empezarPartida('No se pudo cargar; partida nueva.');
+});
+$('btnCrearCoop').addEventListener('click',()=>{
+  crearPartidaCoop($('nombreJugador').value.trim()||'Anfitrión');
+  empezarPartida('Cooperativo creado: comparte el código de arriba a la izquierda.');
+});
+$('btnUnirse').addEventListener('click',()=>{
+  const codigo=$('codigoUnion').value.trim().toUpperCase();
+  if(codigo.length!==6){avisoTitulo('El código tiene 6 letras.');return;}
+  unirsePartidaCoop(codigo,$('nombreJugador').value.trim()||'Invitado');
+  empezarPartida('Uniéndote a la partida '+codigo+'…');
+});
+function avisoTitulo(texto){
+  const nota=document.querySelector('#titulo .nota');
+  if(nota)nota.textContent=texto;
+}
+addEventListener('beforeunload',guardarPartida);
 grupoJugador.position.set(jugador.x,jugador.y,jugador.z);
 bucle();
 cargarAssets();
