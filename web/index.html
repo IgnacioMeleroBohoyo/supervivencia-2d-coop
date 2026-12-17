@@ -22,6 +22,11 @@
 <main>
   <h1>🧟 Supervivencia 2D Cooperativo</h1>
   <section class="panel">
+    <p><strong>Historia:</strong> vuestro avión se ha estrellado en una región enorme e infectada y tu hijo ha desaparecido.
+    Está vivo en algún lugar del mapa, pero no hay marcador, brújula ni indicaciones de por dónde ir: tendréis que explorar,
+    saquear y sobrevivir zona a zona hasta encontrarlo. Cuanto más lejos del punto de partida, más peligrosas son las zonas:
+    zombis mutantes de todo tipo y saqueadores armados. Y encontrarlo no es el final: podréis crear una base,
+    reclutar supervivientes que cultiven huertos y defiendan el campamento, y construir una colonia que se mantenga sola.</p>
     <p><strong>Multijugador gratis, sin registro, sin tarjeta y sin abrir puertos.</strong>
     Uno crea la partida y comparte el código; el otro se une con ese código desde su casa.
     La conexión es directa entre navegadores (WebRTC) usando el servicio público gratuito de PeerJS solo para encontrarse.</p>
@@ -30,18 +35,18 @@
     <label>Código <input id="codigo" placeholder="ABC123" maxlength="12"></label>
     <button id="unirse" class="secundario">Unirse</button>
     <p id="estado">Elige crear o unirte a una partida.</p>
-    <p class="ayuda">WASD moverse · ratón apuntar · clic disparar · Q botiquín · E comer.
+    <p class="ayuda">WASD moverse · ratón apuntar · clic disparar · Q botiquín · E comer · F recolectar/reclutar · B crear base · T huerto · G plantar · V mejorar muros.
     Si una red muy restrictiva bloquea la conexión directa, la alternativa es la versión Java con Tailscale.</p>
   </section>
   <canvas id="juego" width="1100" height="700"></canvas>
 </main>
 <script>
 "use strict";
-const ANCHO=2400, ALTO=1600;
+const ANCHO=20000, ALTO=14000;
 const canvas=document.getElementById('juego'), ctx=canvas.getContext('2d');
 const estadoEl=document.getElementById('estado');
 let peer=null, soyAnfitrion=false, miId=null, conexiones=new Map();
-let mundo={dia:1,jugadores:[],zombis:[],botines:[]};
+let mundo={dia:1,jugadores:[],zombis:[],botines:[],saqueadores:[],supervivientes:[],base:null,hijo:null,rescatado:false};
 let siguienteId=1, tick=0, ultimoSpawn=0;
 const teclas={}, raton={x:550,y:350,pulsado:false};
 
@@ -52,8 +57,8 @@ function codigoAleatorio(){
 function nombreLimpio(){return (document.getElementById('nombre').value||'Jugador').trim().replace(/\s+/g,'_').slice(0,20)||'Jugador';}
 
 function nuevoJugador(nombre){
-  return {id:siguienteId++,nombre,x:ANCHO/2+(Math.random()*120-60),y:ALTO/2+(Math.random()*120-60),
-    vida:100,hambre:100,municion:30,botiquines:1,comida:1,vivo:true,dx:0,dy:0,atacar:false,angulo:0,ultimoDisparo:0};
+  return {id:siguienteId++,nombre,x:2000+(Math.random()*160-80),y:ALTO/2+(Math.random()*160-80),
+    vida:100,hambre:100,municion:30,botiquines:1,comida:1,madera:0,semillas:2,vivo:true,dx:0,dy:0,atacar:false,angulo:0,ultimoDisparo:0,ultimaAccion:0};
 }
 
 document.getElementById('crear').onclick=()=>{
@@ -63,6 +68,9 @@ document.getElementById('crear').onclick=()=>{
   soyAnfitrion=true;
   peer.on('open',()=>{
     const yo=nuevoJugador(nombreLimpio()); miId=yo.id; mundo.jugadores=[yo];
+    const anguloHijo=Math.random()*Math.PI*2, distanciaHijo=6500+Math.random()*3500;
+    mundo.hijo={x:limitar(2000+Math.cos(anguloHijo)*distanciaHijo,600,ANCHO-600),
+                y:limitar(ALTO/2+Math.sin(anguloHijo)*distanciaHijo*0.7,600,ALTO-600),rescatado:false};
     estadoEl.textContent='Partida creada. Comparte este código con tu compañero: '+codigo;
     setInterval(bucleAnfitrion,50);
   });
@@ -81,6 +89,9 @@ document.getElementById('crear').onclick=()=>{
       }else if(datos.tipo==='usar'){
         const registro=conexiones.get(conn.peer);
         usarObjeto(registro?.jugadorId,datos.objeto);
+      }else if(datos.tipo==='accion'){
+        const registro=conexiones.get(conn.peer);
+        hacerAccion(registro?.jugadorId,datos.accion);
       }
     });
     conn.on('close',()=>{
@@ -133,6 +144,74 @@ function usarObjeto(id,objeto){
   if(objeto==='comida'&&j.comida>0&&j.hambre<100){j.comida--;j.hambre=Math.min(100,j.hambre+45);}
 }
 
+function zonaEn(x,y){
+  const d=Math.hypot(x-2000,y-ALTO/2);
+  if(d<1800)return{nombre:'bosque del accidente',nivel:1};
+  if(d<3600)return{nombre:'pueblos abandonados',nivel:2};
+  if(d<5600)return{nombre:'ciudad infectada',nivel:3};
+  if(d<7800)return{nombre:'zona militar',nivel:4};
+  return{nombre:'territorio mutante',nivel:5};
+}
+const TIPOS_ZOMBI={
+  normal:{vida:70,velocidad:1.7,dano:7,color:'#54823e',radio:16},
+  corredor:{vida:45,velocidad:3.4,dano:6,color:'#8bc34a',radio:14},
+  tanque:{vida:320,velocidad:1.1,dano:18,color:'#33691e',radio:28},
+  escupidor:{vida:60,velocidad:1.5,dano:5,color:'#7b1fa2',radio:16},
+  explosivo:{vida:40,velocidad:2.4,dano:22,color:'#e65100',radio:15},
+  sigiloso:{vida:80,velocidad:2.8,dano:12,color:'#263238',radio:15},
+  jefe:{vida:900,velocidad:1.6,dano:26,color:'#b71c1c',radio:38}
+};
+function tipoZombiParaZona(nivel){
+  const opciones=[['normal',50]];
+  if(nivel>=2)opciones.push(['corredor',25],['escupidor',12]);
+  if(nivel>=3)opciones.push(['explosivo',14],['sigiloso',14]);
+  if(nivel>=4)opciones.push(['tanque',12]);
+  if(nivel>=5)opciones.push(['jefe',4],['tanque',16]);
+  let total=opciones.reduce((s,o)=>s+o[1],0), tirada=Math.random()*total;
+  for(const [tipo,peso] of opciones){tirada-=peso;if(tirada<=0)return tipo;}
+  return 'normal';
+}
+function hacerAccion(id,accion){
+  const j=mundo.jugadores.find(x=>x.id===id);
+  if(!j||!j.vivo)return;
+  const ahora=Date.now();
+  if(accion==='recolectar'){
+    // Reclutar superviviente cercano
+    const sup=mundo.supervivientes.find(s=>s.estado==='libre'&&Math.hypot(s.x-j.x,s.y-j.y)<90);
+    if(sup){sup.estado='siguiendo';sup.lider=j.id;return;}
+    // Talar / recolectar madera y a veces semillas
+    if(ahora-j.ultimaAccion<700)return;
+    j.ultimaAccion=ahora;j.madera+=4;
+    if(Math.random()<0.35)j.semillas++;
+    return;
+  }
+  if(accion==='base'){
+    if(mundo.base)return;
+    if(j.madera<20)return;
+    j.madera-=20;
+    mundo.base={x:j.x,y:j.y,nivel:1,muros:1,almacenComida:0,almacenMadera:0,huertos:[]};
+    return;
+  }
+  if(!mundo.base)return;
+  const cercaBase=Math.hypot(j.x-mundo.base.x,j.y-mundo.base.y)<320;
+  if(!cercaBase)return;
+  if(accion==='huerto'){
+    if(j.madera<10)return;
+    j.madera-=10;
+    const n=mundo.base.huertos.length;
+    mundo.base.huertos.push({x:mundo.base.x-160+(n%4)*105,y:mundo.base.y+150+Math.floor(n/4)*95,crecimiento:0,plantado:false});
+  }else if(accion==='plantar'){
+    const huerto=mundo.base.huertos.find(h=>!h.plantado);
+    if(huerto&&j.semillas>0){j.semillas--;huerto.plantado=true;huerto.crecimiento=0;}
+  }else if(accion==='muros'){
+    const coste=15*mundo.base.muros;
+    if(j.madera>=coste){j.madera-=coste;mundo.base.muros++;mundo.base.nivel++;}
+  }else if(accion==='almacen'){
+    // Guardar comida y madera en el almacén común / coger comida si hace falta
+    mundo.base.almacenMadera+=j.madera;j.madera=0;
+    if(j.comida<3&&mundo.base.almacenComida>0){const coger=Math.min(3-j.comida,mundo.base.almacenComida);j.comida+=coger;mundo.base.almacenComida-=coger;}
+  }
+}
 function bucleAnfitrion(){
   tick++;
   if(tick%1200===0)mundo.dia++;
@@ -155,27 +234,121 @@ function bucleAnfitrion(){
     }
     if(j.vida<=0&&j.vivo){
       j.vivo=false;
-      setTimeout(()=>{j.vida=50;j.hambre=Math.max(j.hambre,50);j.x=ANCHO/2;j.y=ALTO/2;j.vivo=true;},5000);
+      setTimeout(()=>{j.vida=50;j.hambre=Math.max(j.hambre,50);j.x=2000;j.y=ALTO/2;j.vivo=true;},5000);
     }
   }
   const ahora=Date.now();
+  // Rescate del hijo: sin marcador, solo al llegar hasta él explorando
+  if(mundo.hijo&&!mundo.hijo.rescatado){
+    for(const j of mundo.jugadores){
+      if(j.vivo&&Math.hypot(j.x-mundo.hijo.x,j.y-mundo.hijo.y)<60){
+        mundo.hijo.rescatado=true;mundo.rescatado=true;
+      }
+    }
+  }
+  // Saqueadores: humanos armados que patrullan y disparan a los jugadores
+  for(const s of mundo.saqueadores){
+    let cercano=null,mejor=Infinity;
+    for(const j of mundo.jugadores){if(!j.vivo)continue;const d=Math.hypot(j.x-s.x,j.y-s.y);if(d<mejor){mejor=d;cercano=j;}}
+    if(!cercano)continue;
+    if(mejor<650&&mejor>240){s.x+=(cercano.x-s.x)/mejor*2.6;s.y+=(cercano.y-s.y)/mejor*2.6;}
+    else if(mejor>=650){s.x+=Math.cos(s.rumbo)*1.2;s.y+=Math.sin(s.rumbo)*1.2;if(Math.random()<0.005)s.rumbo=Math.random()*Math.PI*2;}
+    if(mejor<520&&ahora-s.ultimoDisparo>1100){s.ultimoDisparo=ahora;if(Math.random()<0.55)cercano.vida-=9;}
+  }
+  // Supervivientes: seguir al líder, instalarse en la base, cultivar y defender
+  for(const s of mundo.supervivientes){
+    if(s.estado==='siguiendo'){
+      const lider=mundo.jugadores.find(j=>j.id===s.lider);
+      if(mundo.base&&Math.hypot(s.x-mundo.base.x,s.y-mundo.base.y)<240){s.estado='base';}
+      else if(lider){const d=Math.hypot(lider.x-s.x,lider.y-s.y);if(d>70){s.x+=(lider.x-s.x)/d*3.4;s.y+=(lider.y-s.y)/d*3.4;}}
+    }else if(s.estado==='base'&&mundo.base){
+      const destino=mundo.base.huertos.length
+        ? mundo.base.huertos[s.id%mundo.base.huertos.length]
+        : {x:mundo.base.x+((s.id*67)%220)-110,y:mundo.base.y+((s.id*41)%160)-80};
+      const d=Math.hypot(destino.x-s.x,destino.y-s.y);
+      if(d>36){s.x+=(destino.x-s.x)/d*2.2;s.y+=(destino.y-s.y)/d*2.2;}
+      // Defender la base disparando a zombis cercanos
+      if(ahora-s.ultimoDisparo>1400){
+        const z=mundo.zombis.find(z=>Math.hypot(z.x-s.x,z.y-s.y)<360);
+        if(z){s.ultimoDisparo=ahora;z.vida-=26;if(z.vida<=0)mundo.zombis=mundo.zombis.filter(x=>x.id!==z.id);}
+      }
+    }
+  }
+  // Huertos y producción de la colonia
+  if(mundo.base){
+    const agricultores=mundo.supervivientes.filter(s=>s.estado==='base').length;
+    for(const huerto of mundo.base.huertos){
+      if(huerto.plantado){
+        huerto.crecimiento+=0.25+agricultores*0.35;
+        if(huerto.crecimiento>=100){
+          huerto.plantado=false;huerto.crecimiento=0;
+          mundo.base.almacenComida+=4+agricultores*2;
+        }
+      }else if(mundo.base.almacenComida>=0&&agricultores>0&&Math.random()<0.01){
+        huerto.plantado=true;huerto.crecimiento=0; // los supervivientes replantan solos
+      }
+    }
+    if(tick%600===0&&agricultores>0){
+      mundo.base.almacenMadera+=agricultores*3;
+      mundo.base.almacenComida+=agricultores;
+    }
+    // El hijo rescatado se instala en la base
+    if(mundo.hijo&&mundo.hijo.rescatado){
+      const d=Math.hypot(mundo.base.x-mundo.hijo.x,mundo.base.y-mundo.hijo.y);
+      if(d>50){mundo.hijo.x+=(mundo.base.x-mundo.hijo.x)/d*3;mundo.hijo.y+=(mundo.base.y-mundo.hijo.y)/d*3;}
+    }
+  }
   for(const z of mundo.zombis){
     let cercano=null,mejor=Infinity;
     for(const j of mundo.jugadores){if(!j.vivo)continue;const d=Math.hypot(j.x-z.x,j.y-z.y);if(d<mejor){mejor=d;cercano=j;}}
     if(!cercano)continue;
-    if(mejor>34){const v=1.7+Math.min(1.2,mundo.dia*0.08);z.x+=(cercano.x-z.x)/mejor*v;z.y+=(cercano.y-z.y)/mejor*v;}
-    else if(ahora-z.ultimoAtaque>800){z.ultimoAtaque=ahora;cercano.vida-=7;}
+    const stats=TIPOS_ZOMBI[z.tipo||'normal'];
+    if(z.tipo==='escupidor'&&mejor<380&&mejor>180){
+      if(ahora-z.ultimoAtaque>1600){z.ultimoAtaque=ahora;cercano.vida-=stats.dano;}
+    }else if(mejor>stats.radio+18){
+      const v=stats.velocidad+Math.min(0.7,mundo.dia*0.05);
+      z.x+=(cercano.x-z.x)/mejor*v;z.y+=(cercano.y-z.y)/mejor*v;
+    }else if(ahora-z.ultimoAtaque>800){
+      z.ultimoAtaque=ahora;cercano.vida-=stats.dano;
+      if(z.tipo==='explosivo'){z.vida=0;mundo.zombis=mundo.zombis.filter(x=>x.id!==z.id);}
+    }
   }
   if(ahora-ultimoSpawn>4000&&mundo.jugadores.length){
     ultimoSpawn=ahora;
-    const cantidad=2+mundo.dia+mundo.jugadores.length;
+    const centro=mundo.jugadores[Math.floor(Math.random()*mundo.jugadores.length)];
+    const zona=zonaEn(centro.x,centro.y);
+    const cantidad=2+mundo.dia+mundo.jugadores.length+zona.nivel*2;
     for(let i=0;i<cantidad;i++){
-      mundo.zombis.push({id:siguienteId++,x:Math.random()<.5?Math.random()*120:ANCHO-Math.random()*120,
-        y:Math.random()*ALTO,vida:60+mundo.dia*10,ultimoAtaque:0});
+      const angulo=Math.random()*Math.PI*2, distancia=750+Math.random()*350;
+      const x=limitar(centro.x+Math.cos(angulo)*distancia,40,ANCHO-40);
+      const y=limitar(centro.y+Math.sin(angulo)*distancia,40,ALTO-40);
+      const tipo=tipoZombiParaZona(zonaEn(x,y).nivel);
+      mundo.zombis.push({id:siguienteId++,tipo,x,y,
+        vida:TIPOS_ZOMBI[tipo].vida+mundo.dia*8+zona.nivel*15,ultimoAtaque:0});
     }
+    // Saqueadores en zonas avanzadas
+    if(zona.nivel>=2&&Math.random()<0.55){
+      const angulo=Math.random()*Math.PI*2, distancia=650+Math.random()*300;
+      mundo.saqueadores.push({id:siguienteId++,
+        x:limitar(centro.x+Math.cos(angulo)*distancia,40,ANCHO-40),
+        y:limitar(centro.y+Math.sin(angulo)*distancia,40,ALTO-40),
+        vida:90,rumbo:Math.random()*Math.PI*2,ultimoDisparo:0});
+    }
+    if(Math.random()<0.4){
+      const nombres=['Lucía','Marco','Elena','Hugo','Carmen','Raúl','Nora','Iván','Sara','Diego'];
+      const angulo=Math.random()*Math.PI*2, distancia=520+Math.random()*420;
+      mundo.supervivientes.push({id:siguienteId++,
+        nombre:nombres[Math.floor(Math.random()*nombres.length)],
+        x:limitar(centro.x+Math.cos(angulo)*distancia,60,ANCHO-60),
+        y:limitar(centro.y+Math.sin(angulo)*distancia,60,ALTO-60),
+        estado:'libre',lider:null,ultimoDisparo:0});
+    }
+    // Limpiar enemigos muy lejanos para que el mapa gigante rinda bien
+    mundo.zombis=mundo.zombis.filter(z=>mundo.jugadores.some(j=>Math.hypot(j.x-z.x,j.y-z.y)<2600));
+    mundo.saqueadores=mundo.saqueadores.filter(s=>mundo.jugadores.some(j=>Math.hypot(j.x-s.x,j.y-s.y)<2600));
     if(Math.random()<.4){
       const tipos=['municion','botiquin','comida'];
-      mundo.botines.push({id:siguienteId++,x:80+Math.random()*(ANCHO-160),y:80+Math.random()*(ALTO-160),
+      mundo.botines.push({id:siguienteId++,x:limitar(centro.x+(Math.random()*1400-700),60,ANCHO-60),y:limitar(centro.y+(Math.random()*1400-700),60,ALTO-60),
         tipo:tipos[Math.floor(Math.random()*tipos.length)]});
     }
   }
@@ -194,6 +367,18 @@ function disparar(j){
     let dif=Math.atan2(z.y-j.y,z.x-j.x)-j.angulo;
     while(dif>Math.PI)dif-=2*Math.PI;while(dif<-Math.PI)dif+=2*Math.PI;
     if(d<=420&&Math.abs(dif)<0.12&&d<mejor){mejor=d;objetivo=z;}
+  }
+  // Los disparos también alcanzan a saqueadores
+  for(const s of [...mundo.saqueadores]){
+    const d=Math.hypot(s.x-j.x,s.y-j.y);
+    let dif=Math.atan2(s.y-j.y,s.x-j.x)-j.angulo;
+    while(dif>Math.PI)dif-=2*Math.PI;while(dif<-Math.PI)dif+=2*Math.PI;
+    if(d<=420&&Math.abs(dif)<0.12){
+      s.vida-=34;
+      if(s.vida<=0){mundo.saqueadores=mundo.saqueadores.filter(x=>x.id!==s.id);
+        mundo.botines.push({id:siguienteId++,x:s.x,y:s.y,tipo:'municion'});}
+      return;
+    }
   }
   if(objetivo){
     objetivo.vida-=34;
@@ -215,7 +400,19 @@ function barra(x,y,ancho,fraccion,color){
 function dibujar(){
   const yo=mundo.jugadores.find(j=>j.id===miId);
   const cam=yo?camara(yo):{x:0,y:0};
-  ctx.fillStyle='#3a4a34';ctx.fillRect(0,0,canvas.width,canvas.height);
+  const zonaActual=yo?zonaEn(yo.x,yo.y):{nivel:1};
+  ctx.fillStyle=['#3a4a34','#3a4a34','#4a4a3a','#3d3d42','#42402e','#2e2a33'][zonaActual.nivel];
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  // Árboles y ruinas procedurales por todo el mapa gigante (solo se dibuja lo visible)
+  for(let gx=Math.floor(cam.x/220)*220;gx<cam.x+canvas.width+220;gx+=220){
+    for(let gy=Math.floor(cam.y/220)*220;gy<cam.y+canvas.height+220;gy+=220){
+      let semilla=(gx*73856093)^(gy*19349663);semilla=(semilla^(semilla>>13))*1274126177;
+      const r=((semilla^(semilla>>16))>>>0)/4294967295;
+      if(r<0.45){ctx.fillStyle='#2c4426';ctx.beginPath();ctx.arc(gx-cam.x+((r*997)%180),gy-cam.y+((r*613)%180),26,0,7);ctx.fill();}
+      else if(r>0.93){ctx.fillStyle='#5a5348';ctx.fillRect(gx-cam.x+30,gy-cam.y+30,130,95);
+        ctx.fillStyle='#454037';ctx.fillRect(gx-cam.x+48,gy-cam.y+48,34,34);}
+    }
+  }
   ctx.strokeStyle='#42543b';
   for(let x=-cam.x%80;x<canvas.width;x+=80){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,canvas.height);ctx.stroke();}
   for(let y=-cam.y%80;y<canvas.height;y+=80){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(canvas.width,y);ctx.stroke();}
@@ -224,11 +421,55 @@ function dibujar(){
     ctx.fillRect(b.x-cam.x-8,b.y-cam.y-8,16,16);
     ctx.fillStyle='#222';ctx.fillText(b.tipo[0].toUpperCase(),b.x-cam.x-4,b.y-cam.y+5);
   }
+  if(mundo.hijo&&!mundo.hijo.rescatado){
+    const x=mundo.hijo.x-cam.x,y=mundo.hijo.y-cam.y;
+    if(x>-80&&x<canvas.width+80&&y>-80&&y<canvas.height+80){
+      ctx.fillStyle='#6d4c41';ctx.fillRect(x-55,y-45,110,90);
+      ctx.fillStyle='#4e342e';ctx.fillRect(x-55,y-45,110,16);
+      ctx.fillStyle='#ffcc80';ctx.beginPath();ctx.arc(x,y,13,0,7);ctx.fill();
+      ctx.fillStyle='white';ctx.font='bold 12px system-ui';ctx.fillText('¡Papá!',x-18,y-58);
+    }
+  }
+  if(mundo.base){
+    const bx=mundo.base.x-cam.x,by=mundo.base.y-cam.y;
+    ctx.strokeStyle='#8d6e63';ctx.lineWidth=6+mundo.base.muros*3;
+    ctx.strokeRect(bx-260,by-210,520,470);ctx.lineWidth=1;
+    ctx.fillStyle='#795548';ctx.beginPath();ctx.moveTo(bx-70,by+45);ctx.lineTo(bx,by-65);ctx.lineTo(bx+70,by+45);ctx.closePath();ctx.fill();
+    ctx.fillStyle='#ff9800';ctx.beginPath();ctx.arc(bx+95,by+35,16,0,7);ctx.fill();
+    ctx.fillStyle='#ffeb3b';ctx.beginPath();ctx.arc(bx+95,by+35,8,0,7);ctx.fill();
+    ctx.fillStyle='white';ctx.font='bold 14px system-ui';
+    ctx.fillText('BASE nivel '+mundo.base.nivel+' · Muros '+mundo.base.muros,bx-80,by-225);
+    for(const huerto of mundo.base.huertos){
+      const hx=huerto.x-cam.x,hy=huerto.y-cam.y;
+      ctx.fillStyle='#4e342e';ctx.fillRect(hx-42,hy-30,84,60);
+      if(huerto.plantado){
+        ctx.fillStyle='#66bb6a';
+        const alto=6+huerto.crecimiento/100*22;
+        for(let i=0;i<5;i++)ctx.fillRect(hx-32+i*16,hy+18-alto,7,alto);
+      }
+    }
+  }
+  for(const s of mundo.supervivientes||[]){
+    const x=s.x-cam.x,y=s.y-cam.y;
+    ctx.fillStyle=s.estado==='libre'?'#26a69a':'#66bb6a';
+    ctx.beginPath();ctx.arc(x,y,15,0,7);ctx.fill();
+    ctx.fillStyle='white';ctx.font='bold 11px system-ui';
+    ctx.fillText(s.nombre+(s.estado==='libre'?' (F)':''),x-24,y-22);
+  }
+  for(const s of mundo.saqueadores||[]){
+    const x=s.x-cam.x,y=s.y-cam.y;
+    ctx.fillStyle='#8d2f2f';ctx.beginPath();ctx.arc(x,y,16,0,7);ctx.fill();
+    ctx.fillStyle='#222';ctx.fillRect(x+8,y-3,24,6);
+    ctx.fillStyle='white';ctx.font='bold 11px system-ui';ctx.fillText('Saqueador',x-28,y-24);
+    barra(x-18,y+20,36,Math.max(0,s.vida)/90,'orange');
+  }
   for(const z of mundo.zombis){
     const x=z.x-cam.x,y=z.y-cam.y;
-    ctx.fillStyle='#54823e';ctx.beginPath();ctx.arc(x,y,16,0,7);ctx.fill();
-    ctx.fillStyle='#325028';ctx.beginPath();ctx.arc(x,y,7,0,7);ctx.fill();
-    barra(x-18,y-26,36,Math.max(0,z.vida)/100,'red');
+    const stats=TIPOS_ZOMBI[z.tipo||'normal'];
+    ctx.fillStyle=stats.color;ctx.beginPath();ctx.arc(x,y,stats.radio,0,7);ctx.fill();
+    ctx.fillStyle='rgba(0,0,0,.35)';ctx.beginPath();ctx.arc(x,y,stats.radio*0.45,0,7);ctx.fill();
+    if(z.tipo&&z.tipo!=='normal'){ctx.fillStyle='white';ctx.font='bold 11px system-ui';ctx.fillText(z.tipo,x-22,y-stats.radio-12);}
+    barra(x-18,y-stats.radio-8,36,Math.max(0,z.vida)/(stats.vida+100),'red');
   }
   for(const j of mundo.jugadores){
     const x=j.x-cam.x,y=j.y-cam.y;
@@ -237,20 +478,34 @@ function dibujar(){
     ctx.fillStyle='white';ctx.font='bold 12px system-ui';ctx.fillText(j.nombre,x-20,y-24);
     barra(x-20,y+20,40,Math.max(0,j.vida)/100,'limegreen');
   }
-  ctx.fillStyle='rgba(0,0,0,.6)';ctx.fillRect(10,10,360,118);
+  ctx.fillStyle='rgba(0,0,0,.6)';ctx.fillRect(10,10,560,142);
   ctx.fillStyle='white';ctx.font='bold 15px system-ui';
-  ctx.fillText('Día '+mundo.dia+' · Jugadores: '+mundo.jugadores.length+' · Zombis: '+mundo.zombis.length,22,34);
+  ctx.fillText('Día '+mundo.dia+' · '+(yo?zonaEn(yo.x,yo.y).nombre:'')+' · Zombis: '+mundo.zombis.length,22,34);
   if(yo){
     ctx.font='14px system-ui';
     ctx.fillText('Vida: '+Math.max(0,Math.round(yo.vida))+'   Hambre: '+yo.hambre,22,58);
     ctx.fillText('Munición: '+yo.municion+'   Botiquines (Q): '+yo.botiquines+'   Comida (E): '+yo.comida,22,80);
-    if(!yo.vivo)ctx.fillText('Has caído... reapareces en unos segundos',22,104);
+    ctx.fillText('Madera: '+(yo.madera||0)+'   Semillas: '+(yo.semillas||0)
+      +(mundo.base?'   Almacén base: '+mundo.base.almacenComida+' comida, '+mundo.base.almacenMadera+' madera':'   Sin base: junta 20 de madera y pulsa B'),22,104);
+    if(!yo.vivo)ctx.fillText('Has caído... reapareces en unos segundos',22,128);
   }
   ctx.font='12px system-ui';
   ctx.fillText('WASD moverse · Ratón apuntar y disparar · Q botiquín · E comer',22,canvas.height-14);
+  if(mundo.rescatado){
+    ctx.fillStyle='rgba(0,0,0,.65)';ctx.fillRect(0,canvas.height/2-70,canvas.width,140);
+    ctx.fillStyle='#ffe082';ctx.font='bold 34px system-ui';
+    ctx.fillText('¡Habéis encontrado a tu hijo!',canvas.width/2-260,canvas.height/2);
+    ctx.fillStyle='white';ctx.font='17px system-ui';
+    ctx.fillText('Lo habéis rescatado explorando sin ninguna indicación. Podéis seguir sobreviviendo juntos.',canvas.width/2-330,canvas.height/2+38);
+  }
 }
 addEventListener('keydown',e=>{
   teclas[e.code]=true;
+  const acciones={KeyF:'recolectar',KeyB:'base',KeyT:'huerto',KeyG:'plantar',KeyV:'muros',KeyR:'almacen'};
+  if(acciones[e.code]){
+    if(soyAnfitrion)hacerAccion(miId,acciones[e.code]);
+    else{const r=conexiones.get('anfitrion');if(r?.conn.open)r.conn.send({tipo:'accion',accion:acciones[e.code]});}
+  }
   if(e.code==='KeyQ'||e.code==='KeyE'){
     const objeto=e.code==='KeyQ'?'botiquin':'comida';
     if(soyAnfitrion)usarObjeto(miId,objeto);
