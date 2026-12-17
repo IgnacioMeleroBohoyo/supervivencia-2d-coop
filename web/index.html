@@ -35,7 +35,7 @@
     <label>Código <input id="codigo" placeholder="ABC123" maxlength="12"></label>
     <button id="unirse" class="secundario">Unirse</button>
     <p id="estado">Elige crear o unirte a una partida.</p>
-    <p class="ayuda">WASD moverse · ratón apuntar · clic disparar · Q botiquín · E comer · F recolectar/reclutar · B crear base · T huerto · G plantar · V mejorar muros.
+    <p class="ayuda">WASD moverse · ratón apuntar · clic disparar · Q botiquín · E comer · F recolectar/reclutar · B crear base · T huerto · G plantar · V mejorar muros · Z trampa · J diario · M silencio.
     Si una red muy restrictiva bloquea la conexión directa, la alternativa es la versión Java con Tailscale.</p>
   </section>
   <canvas id="juego" width="1100" height="700"></canvas>
@@ -49,6 +49,23 @@ let peer=null, soyAnfitrion=false, miId=null, conexiones=new Map();
 let mundo={dia:1,jugadores:[],zombis:[],botines:[],saqueadores:[],supervivientes:[],animales:[],trampas:[],lluvia:false,base:null,hijo:null,rescatado:false};
 let siguienteId=1, tick=0, ultimoSpawn=0; const trozosExplorados=new Set();
 const teclas={}, raton={x:550,y:350,pulsado:false};
+let particulas=[], diarioAbierto=false, audioCtx=null, silencio=false;
+function sonido(tipo){
+  if(silencio)return;
+  try{
+    audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+    const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+    o.connect(g);g.connect(audioCtx.destination);
+    const ahora=audioCtx.currentTime;
+    if(tipo==='disparo'){o.type='square';o.frequency.setValueAtTime(220,ahora);o.frequency.exponentialRampToValueAtTime(40,ahora+0.12);g.gain.setValueAtTime(0.12,ahora);g.gain.exponentialRampToValueAtTime(0.001,ahora+0.14);}
+    else if(tipo==='golpe'){o.type='sine';o.frequency.setValueAtTime(90,ahora);g.gain.setValueAtTime(0.1,ahora);g.gain.exponentialRampToValueAtTime(0.001,ahora+0.1);}
+    else{o.type='triangle';o.frequency.setValueAtTime(520,ahora);o.frequency.exponentialRampToValueAtTime(780,ahora+0.15);g.gain.setValueAtTime(0.06,ahora);g.gain.exponentialRampToValueAtTime(0.001,ahora+0.2);}
+    o.start(ahora);o.stop(ahora+0.22);
+  }catch(e){}
+}
+function estallar(x,y,color,n=14){
+  for(let i=0;i<n;i++)particulas.push({x,y,vx:(Math.random()-0.5)*7,vy:(Math.random()-0.5)*7-2,vida:26+Math.random()*20,color});
+}
 
 function codigoAleatorio(){
   const letras='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -178,10 +195,10 @@ function hacerAccion(id,accion){
   if(accion==='recolectar'){
     // Reclutar superviviente cercano
     const sup=mundo.supervivientes.find(s=>s.estado==='libre'&&Math.hypot(s.x-j.x,s.y-j.y)<90);
-    if(sup){sup.estado='siguiendo';sup.lider=j.id;return;}
+    if(sup){sup.estado='siguiendo';sup.lider=j.id;sonido('logro');return;}
     // Talar / recolectar madera y a veces semillas
     if(ahora-j.ultimaAccion<700)return;
-    j.ultimaAccion=ahora;j.madera+=4;
+    j.ultimaAccion=ahora;j.madera+=4;sonido('golpe');estallar(j.x,j.y-20,'#8bc34a',10);
     if(Math.random()<0.35)j.semillas++;
     return;
   }
@@ -391,6 +408,7 @@ function bucleAnfitrion(){
   }
   mundo.zombis=mundo.zombis.filter(z=>mundo.jugadores.some(j=>Math.hypot(j.x-z.x,j.y-z.y)<4200));
   mundo.saqueadores=mundo.saqueadores.filter(s=>mundo.jugadores.some(j=>Math.hypot(j.x-s.x,j.y-s.y)<4200));
+  if(tick%600===0){try{localStorage.setItem('supervivencia-partida',JSON.stringify(mundo));}catch(e){}}
   const estado={tipo:'state',mundo};
   for(const {conn} of conexiones.values())if(conn.open)conn.send(estado);
   dibujar();
@@ -399,7 +417,7 @@ function bucleAnfitrion(){
 function disparar(j){
   const ahora=Date.now();
   if(ahora-j.ultimoDisparo<280||j.municion<=0)return;
-  j.ultimoDisparo=ahora;j.municion--;
+  j.ultimoDisparo=ahora;j.municion--;sonido('disparo');estallar(j.x+Math.cos(j.angulo)*36,j.y+Math.sin(j.angulo)*36,'#ffd54f',7);
   let objetivo=null,mejor=Infinity;
   for(const z of mundo.zombis){
     const d=Math.hypot(z.x-j.x,z.y-j.y);
@@ -597,6 +615,33 @@ function dibujar(){
   // Ciclo día/noche: de noche los mutantes son más rápidos y peligrosos
   const faseNoche=((Date.now()/1000)%120)/120;
   if(faseNoche>0.62){ctx.fillStyle='rgba(5,8,30,'+Math.min(0.55,(faseNoche-0.62)*1.6)+')';ctx.fillRect(0,0,canvas.width,canvas.height);}
+  for(const p of particulas){
+    ctx.globalAlpha=Math.max(0,p.vida/40);ctx.fillStyle=p.color;
+    ctx.fillRect(p.x-cam.x,p.y-cam.y,5,5);ctx.globalAlpha=1;
+    p.x+=p.vx;p.y+=p.vy;p.vy+=0.25;p.vida--;
+  }
+  particulas=particulas.filter(p=>p.vida>0);
+  // Viñeta cinematográfica y grano de color
+  const gradiente=ctx.createRadialGradient(canvas.width/2,canvas.height/2,canvas.height/2.4,canvas.width/2,canvas.height/2,canvas.height/1.05);
+  gradiente.addColorStop(0,'rgba(0,0,0,0)');gradiente.addColorStop(1,'rgba(0,0,0,.48)');
+  ctx.fillStyle=gradiente;ctx.fillRect(0,0,canvas.width,canvas.height);
+  if(diarioAbierto){
+    ctx.fillStyle='rgba(20,16,10,.92)';ctx.fillRect(canvas.width/2-300,90,600,430);
+    ctx.strokeStyle='#c9a86a';ctx.strokeRect(canvas.width/2-300,90,600,430);
+    ctx.fillStyle='#ffe082';ctx.font='bold 24px Georgia,serif';
+    ctx.fillText('Diario de supervivencia',canvas.width/2-260,140);
+    ctx.fillStyle='#f5eeda';ctx.font='17px Georgia,serif';
+    const lineas=[
+      'Día '+mundo.dia+' tras el accidente.',
+      mundo.rescatado?'He encontrado a mi hijo. Ahora toca protegerlo.':'Mi hijo sigue ahí fuera. Sin pistas, sin mapa: solo explorar.',
+      'Supervivientes en la base: '+(mundo.supervivientes||[]).filter(s=>s.estado==='base').length,
+      mundo.base?'Asentamiento nivel '+mundo.base.nivel+', muros '+mundo.base.muros+', huertos '+mundo.base.huertos.length:'Aún no tengo asentamiento. Necesito 20 de madera (B).',
+      'Las zonas lejos del accidente son peores: mutantes, jefes y saqueadores.',
+      'Disparar atrae infectados. De noche son más rápidos.',
+      'Pulsa J para cerrar.'
+    ];
+    lineas.forEach((linea,i)=>ctx.fillText(linea,canvas.width/2-260,190+i*42));
+  }
   if(mundo.rescatado){
     ctx.fillStyle='rgba(0,0,0,.65)';ctx.fillRect(0,canvas.height/2-70,canvas.width,140);
     ctx.fillStyle='#ffe082';ctx.font='bold 34px system-ui';
@@ -607,6 +652,8 @@ function dibujar(){
 }
 addEventListener('keydown',e=>{
   teclas[e.code]=true;
+  if(e.code==='KeyJ')diarioAbierto=!diarioAbierto;
+  if(e.code==='KeyM')silencio=!silencio;
   const acciones={KeyF:'recolectar',KeyB:'base',KeyT:'huerto',KeyG:'plantar',KeyV:'muros',KeyR:'almacen',KeyZ:'trampa'};
   if(acciones[e.code]){
     if(soyAnfitrion)hacerAccion(miId,acciones[e.code]);
