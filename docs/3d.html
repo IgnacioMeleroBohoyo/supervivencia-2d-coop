@@ -863,14 +863,30 @@ function sonido(tipo){
 
 // ---------- Zombis ----------
 const TIPOS_ZOMBI={
-  normal:{vida:70,velocidad:2.15,dano:9,escala:0.96,altura:1.74,modelo:'zombie_ragged',camisa:0x5a5348},
-  corredor:{vida:55,velocidad:4.7,dano:8,escala:0.9,altura:1.64,modelo:'zombie_runner',camisa:0x8a3324},
-  tanque:{vida:260,velocidad:1.65,dano:22,escala:1.14,altura:2.05,modelo:'zombie_brute',camisa:0x3c4148},
-  jefe:{vida:620,velocidad:2.5,dano:34,escala:1.22,altura:2.2,modelo:'zombie_brute',camisa:0x241f2e},
-  policia:{vida:95,velocidad:2.5,dano:12,escala:0.98,altura:1.78,modelo:'zombie_cop',camisa:0x27324a},
-  cocinero:{vida:65,velocidad:2.3,dano:9,escala:0.95,altura:1.72,modelo:'zombie_chef',camisa:0xd8d2c4},
-  tendero:{vida:65,velocidad:2.3,dano:9,escala:0.95,altura:1.72,modelo:'zombie_grocer',camisa:0x4a6b4f}
+  // Variantes visuales del pack completo de Polyy.AI. La altura es por modelo:
+  // los de proporciones infantiles no se estiran hasta adulto.
+  normal:{vida:70,velocidad:2.15,dano:9,escala:0.96,altura:1.74,modelo:'zombie_ragged',camisa:0x5a5348,
+    variantes:[['zombie_ragged',1.74],['zombie_overalls',1.48],['zombie_rotten_suit',1.74],
+      ['zombie_green_sweater',1.72],['zombie_office_clerk',1.75],['zombie_red_dress',1.68],
+      ['zombie_bathrobe',1.5],['zombie_red_hoodie',1.52]]},
+  corredor:{vida:55,velocidad:4.7,dano:8,escala:0.9,altura:1.64,modelo:'zombie_runner',camisa:0x8a3324,
+    variantes:[['zombie_runner',1.64],['zombie_yellow_hoodie',1.66],['zombie_red_hoodie',1.52]]},
+  tanque:{vida:260,velocidad:1.65,dano:22,escala:1.14,altura:2.05,modelo:'zombie_brute',camisa:0x3c4148,
+    variantes:[['zombie_brute',2.05],['zombie_bloater',1.92],['zombie_butcher',1.9]]},
+  jefe:{vida:620,velocidad:2.5,dano:34,escala:1.22,altura:2.2,modelo:'zombie_brute',camisa:0x241f2e,
+    variantes:[['zombie_brute',2.2]]},
+  policia:{vida:95,velocidad:2.5,dano:12,escala:0.98,altura:1.78,modelo:'zombie_cop',camisa:0x27324a,
+    variantes:[['zombie_cop',1.78]]},
+  cocinero:{vida:65,velocidad:2.3,dano:9,escala:0.95,altura:1.72,modelo:'zombie_chef',camisa:0xd8d2c4,
+    variantes:[['zombie_chef',1.72],['zombie_butcher',1.78]]},
+  tendero:{vida:65,velocidad:2.3,dano:9,escala:0.95,altura:1.72,modelo:'zombie_grocer',camisa:0x4a6b4f,
+    variantes:[['zombie_grocer',1.76],['zombie_office_clerk',1.75],['zombie_green_sweater',1.72]]}
 };
+function varianteZombi(zombi){
+  const variantes=zombi.def.variantes||[[zombi.def.modelo,zombi.def.altura||1.74]];
+  // Determinista por id: anfitrión e invitados ven el mismo modelo sin enviar más datos.
+  return variantes[Math.abs(zombi.id)%variantes.length];
+}
 const zombis=[];let contadorZombi=0;
 function crearZombi(tipo,x,z){
   const def=TIPOS_ZOMBI[tipo];
@@ -1072,6 +1088,8 @@ const RUTAS={
   naturaleza:n=>'assets/kenney/nature-kit/'+n+'.glb',
   personaje:n=>'assets/kenney/mini-characters/'+n+'.glb',
   zombi:n=>'assets/zombies/'+n+'.glb',
+  superviviente:'assets/kenney/mini-characters/character-male-e.glb',
+  armaSoresa:n=>'assets/kenney/survival-kit/'+n+'.glb',
   carretera:n=>'assets/kenney/city-kit-roads/'+n+'.glb',
   supervivencia:n=>'assets/kenney/survival-kit/'+n+'.glb'
 };
@@ -1261,14 +1279,21 @@ function prepararAcciones(gltf,clon){
   mezcladores.push(mixer);
   return {mixer,acciones};
 }
+const ALIAS_ANIMACION={
+  // Kenney -> Soresa (superviviente adulto con clips de apuntar/disparar/golpear)
+  'idle':'idle_loop','walk':'walk_loop','sprint':'run_loop',
+  'holding-right':'aim_pistol_loop','holding-right-shoot':'shoot_pistol_loop',
+  'attack-melee-right':'melee_swing'
+};
 function reproducir(entidad,nombre,velocidad=1){
   if(!entidad.acciones)return;
-  const accion=entidad.acciones[nombre];
-  if(!accion||entidad.accionActual===nombre)return;
+  const resuelto=entidad.acciones[nombre]?nombre:ALIAS_ANIMACION[nombre];
+  const accion=resuelto&&entidad.acciones[resuelto];
+  if(!accion||entidad.accionActual===resuelto)return;
   const anterior=entidad.acciones[entidad.accionActual];
   accion.reset();accion.setEffectiveTimeScale(velocidad);accion.fadeIn(0.22);accion.play();
   if(anterior)anterior.fadeOut(0.22);
-  entidad.accionActual=nombre;
+  entidad.accionActual=resuelto;
 }
 async function sustituirPersonaje(entidad,ruta,altura){
   try{
@@ -1283,22 +1308,39 @@ async function sustituirPersonaje(entidad,ruta,altura){
     return true;
   }catch(e){return false;}
 }
+async function equiparArmasSuperviviente(entidad){
+  // Pistola y bate de Soresa en el socket weapon_r de la mano derecha.
+  try{
+    const mano=entidad.glb&&entidad.glb.getObjectByName('weapon_r');
+    if(!mano)return false;
+    const [pistola,bate]=await Promise.all([
+      cargarModelo(RUTAS.armaSoresa('weapon_pistol')),
+      cargarModelo(RUTAS.armaSoresa('weapon_bat'))
+    ]);
+    entidad.armaPistola=clonarModelo(pistola);
+    entidad.armaBate=clonarModelo(bate);
+    entidad.armaBate.visible=false;
+    mano.add(entidad.armaPistola,entidad.armaBate);
+    return true;
+  }catch(e){return false;}
+}
 async function cargarPersonajesGLB(){
-  // Jugador
+  // Jugador: superviviente adulto de Soresa, con animaciones de pistola y bate.
   const entidadJugador={grupo:grupoJugador,visual:visualJugador,acciones:null,accionActual:null};
   window.__entidadJugador=entidadJugador;
-  if(await sustituirPersonaje(entidadJugador,RUTAS.personaje('character-male-e'),1.76)){
-    armaVisual.visible=false;   // la animación holding/shoot ya marca la pose
+  if(await sustituirPersonaje(entidadJugador,RUTAS.superviviente,1.76)){
+    armaVisual.visible=!(await equiparArmasSuperviviente(entidadJugador));
+  }else if(await sustituirPersonaje(entidadJugador,RUTAS.personaje('character-male-e'),1.76)){
+    armaVisual.visible=false;   // respaldo Kenney si Soresa no carga
   }
-  // Supervivientes e hijo
-  for(const s of supervivientes){
-    await sustituirPersonaje(s,RUTAS.personaje(s.modelo),s.esHijo?1.28:1.78);
-  }
-  // Zombis (modelos con textura PBR y animaciones propias)
-  for(const zombi of zombis){
-    // Cada zombi necesita su propio clon: se carga en serie reutilizando caché
-    await sustituirPersonaje(zombi,RUTAS.zombi(zombi.def.modelo),zombi.def.altura||1.74);
-  }
+  // Supervivientes e hijo: variedad Kenney (hombres, mujeres y niño).
+  await Promise.all(supervivientes.map(s=>
+    sustituirPersonaje(s,RUTAS.personaje(s.modelo),s.esHijo?1.28:1.74)));
+  // Zombis: los 16 modelos Polyy.AI repartidos por tipo, en paralelo con caché.
+  await Promise.all(zombis.map(zombi=>{
+    const [modelo,altura]=varianteZombi(zombi);
+    return sustituirPersonaje(zombi,RUTAS.zombi(modelo),altura);
+  }));
 }
 async function cargarAssets(){
   const tareas=[sustituirEdificios(),sustituirCoches(),sustituirFarolas(),
@@ -1744,6 +1786,8 @@ function actualizarJugador(dt,tiempo){
     else if(jugador.velocidad>0.6)anim='walk';
     else if(jugador.arma==='pistola')anim='holding-right';
     reproducir(entidad,anim,jugador.velocidad>5.4?1.15:1);
+    if(entidad.armaPistola)entidad.armaPistola.visible=jugador.arma==='pistola';
+    if(entidad.armaBate)entidad.armaBate.visible=jugador.arma!=='pistola';
   }else{
     animarHumanoide(visualJugador,jugador.velocidad,tiempo,jugador.ataque);
   }
@@ -2534,8 +2578,13 @@ function asegurarRemoto(id,nombre){
     grupo.add(etiquetaNombre(nombre||'Superviviente'));
     escena.add(grupo);
     remoto={id,x:SPAWN.x,z:SPAWN.z,rot:0,nombre:nombre||'Superviviente',
-      grupo,visual,velocidad:0,arma:'pistola',tx:SPAWN.x,tz:SPAWN.z,trot:0};
+      grupo,visual,glb:null,mixer:null,acciones:{},accionActual:null,
+      velocidad:0,arma:'pistola',tx:SPAWN.x,tz:SPAWN.z,trot:0};
     jugadoresRemotos.set(id,remoto);
+    if(typeof sustituirPersonaje==='function'){
+      sustituirPersonaje(remoto,RUTAS.superviviente,1.76)
+        .then(ok=>{if(ok&&typeof equiparArmasSuperviviente==='function')equiparArmasSuperviviente(remoto);});
+    }
   }
   if(nombre)remoto.nombre=nombre;
   return remoto;
@@ -2741,7 +2790,12 @@ function actualizarRed(dt,tiempo){
     while(dif>Math.PI)dif-=Math.PI*2;while(dif<-Math.PI)dif+=Math.PI*2;
     remoto.grupo.rotation.y+=dif*k;
     remoto.grupo.position.set(remoto.x,alturaTerreno(remoto.x,remoto.z),remoto.z);
-    animarHumanoide(remoto.visual,remoto.velocidad||0,tiempo);
+    if(remoto.glb){
+      const v=remoto.velocidad||0;
+      reproducir(remoto,v>5.4?'sprint':(v>0.6?'walk':(remoto.arma==='pistola'?'holding-right':'idle')));
+      if(remoto.armaPistola)remoto.armaPistola.visible=remoto.arma==='pistola';
+      if(remoto.armaBate)remoto.armaBate.visible=remoto.arma!=='pistola';
+    }else animarHumanoide(remoto.visual,remoto.velocidad||0,tiempo);
   }
   if(modoRed==='solo'||!jugando)return;
   if(tiempo-ultimoEnvioJugador>0.1){
@@ -2796,8 +2850,10 @@ function actualizarRed(dt,tiempo){
 }
 // Zombis nuevos de eventos también con modelo GLB si ya cargó
 window.__sustituirZombiNuevo=zombi=>{
-  if(typeof sustituirPersonaje==='function')
-    sustituirPersonaje(zombi,RUTAS.zombi(zombi.def.modelo),1.8*zombi.def.escala);
+  if(typeof sustituirPersonaje==='function'){
+    const [modelo,altura]=varianteZombi(zombi);
+    sustituirPersonaje(zombi,RUTAS.zombi(modelo),altura);
+  }
 };
 
 // ---------- Bucle principal ----------
