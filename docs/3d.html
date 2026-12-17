@@ -833,6 +833,7 @@ function actualizarParticulas(dt){
 // ---------- Sonido procedural ----------
 let audioCtx=null;
 function sonido(tipo){
+  if(silencioTotal)return;
   try{
     audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
     const t=audioCtx.currentTime;
@@ -862,13 +863,13 @@ function sonido(tipo){
 
 // ---------- Zombis ----------
 const TIPOS_ZOMBI={
-  normal:{vida:70,velocidad:2.15,dano:9,escala:1,modelo:'zombie_ragged',camisa:0x5a5348},
-  corredor:{vida:55,velocidad:4.7,dano:8,escala:0.96,modelo:'zombie_runner',camisa:0x8a3324},
-  tanque:{vida:260,velocidad:1.65,dano:22,escala:1.28,modelo:'zombie_brute',camisa:0x3c4148},
-  jefe:{vida:620,velocidad:2.5,dano:34,escala:1.62,modelo:'zombie_brute',camisa:0x241f2e},
-  policia:{vida:95,velocidad:2.5,dano:12,escala:1.02,modelo:'zombie_cop',camisa:0x27324a},
-  cocinero:{vida:65,velocidad:2.3,dano:9,escala:1,modelo:'zombie_chef',camisa:0xd8d2c4},
-  tendero:{vida:65,velocidad:2.3,dano:9,escala:1,modelo:'zombie_grocer',camisa:0x4a6b4f}
+  normal:{vida:70,velocidad:2.15,dano:9,escala:0.96,altura:1.74,modelo:'zombie_ragged',camisa:0x5a5348},
+  corredor:{vida:55,velocidad:4.7,dano:8,escala:0.9,altura:1.64,modelo:'zombie_runner',camisa:0x8a3324},
+  tanque:{vida:260,velocidad:1.65,dano:22,escala:1.14,altura:2.05,modelo:'zombie_brute',camisa:0x3c4148},
+  jefe:{vida:620,velocidad:2.5,dano:34,escala:1.22,altura:2.2,modelo:'zombie_brute',camisa:0x241f2e},
+  policia:{vida:95,velocidad:2.5,dano:12,escala:0.98,altura:1.78,modelo:'zombie_cop',camisa:0x27324a},
+  cocinero:{vida:65,velocidad:2.3,dano:9,escala:0.95,altura:1.72,modelo:'zombie_chef',camisa:0xd8d2c4},
+  tendero:{vida:65,velocidad:2.3,dano:9,escala:0.95,altura:1.72,modelo:'zombie_grocer',camisa:0x4a6b4f}
 };
 const zombis=[];let contadorZombi=0;
 function crearZombi(tipo,x,z){
@@ -1286,7 +1287,7 @@ async function cargarPersonajesGLB(){
   // Jugador
   const entidadJugador={grupo:grupoJugador,visual:visualJugador,acciones:null,accionActual:null};
   window.__entidadJugador=entidadJugador;
-  if(await sustituirPersonaje(entidadJugador,RUTAS.personaje('character-male-e'),1.82)){
+  if(await sustituirPersonaje(entidadJugador,RUTAS.personaje('character-male-e'),1.76)){
     armaVisual.visible=false;   // la animación holding/shoot ya marca la pose
   }
   // Supervivientes e hijo
@@ -1296,7 +1297,7 @@ async function cargarPersonajesGLB(){
   // Zombis (modelos con textura PBR y animaciones propias)
   for(const zombi of zombis){
     // Cada zombi necesita su propio clon: se carga en serie reutilizando caché
-    await sustituirPersonaje(zombi,RUTAS.zombi(zombi.def.modelo),1.8*zombi.def.escala);
+    await sustituirPersonaje(zombi,RUTAS.zombi(zombi.def.modelo),zombi.def.altura||1.74);
   }
 }
 async function cargarAssets(){
@@ -1317,6 +1318,7 @@ addEventListener('keydown',e=>{
   if(!jugando)return;
   if(e.code==='KeyI')alternarPanel('inventario');
   if(e.code==='KeyM')alternarMapa();
+  if(e.code==='KeyN'){silencioTotal=!silencioTotal;if(musica){musica.gananciaTension.gain.value=0;musica.gananciaLluvia.gain.value=0;}aviso(silencioTotal?'Sonido silenciado (N para reactivar)':'Sonido activado',2.5);}
   if(e.code==='KeyJ')alternarPanel('diario');
   if(panelAbierto)return;
   if(e.code==='Digit1')cambiarArma('pistola');
@@ -2131,23 +2133,16 @@ function grunidoZombi(distancia){
   }catch(e){}
 }
 // Música ambiental procedural: pad suave + tensión cerca de zombis + lluvia
-let musica=null;
+let musica=null,silencioTotal=false;
 function iniciarMusica(){
   if(musica)return;
   try{
     audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
-    const gananciaPad=audioCtx.createGain();gananciaPad.gain.value=0.028;
-    gananciaPad.connect(audioCtx.destination);
-    for(const freq of [110,164.8,220]){
-      const osc=audioCtx.createOscillator();osc.type='sine';osc.frequency.value=freq;
-      const lfo=audioCtx.createOscillator();lfo.frequency.value=aleatorio(0.04,0.09);
-      const lfoG=audioCtx.createGain();lfoG.gain.value=1.6;
-      lfo.connect(lfoG);lfoG.connect(osc.frequency);osc.connect(gananciaPad);
-      osc.start();lfo.start();
-    }
-    const tension=audioCtx.createOscillator();tension.type='triangle';tension.frequency.value=58;
+    // Sin pad continuo: producía un zumbido de fondo permanente.
+    const tension=audioCtx.createOscillator();tension.type='sine';tension.frequency.value=49;
+    const filtroTension=audioCtx.createBiquadFilter();filtroTension.type='lowpass';filtroTension.frequency.value=180;
     const gananciaTension=audioCtx.createGain();gananciaTension.gain.value=0;
-    tension.connect(gananciaTension);gananciaTension.connect(audioCtx.destination);
+    tension.connect(filtroTension);filtroTension.connect(gananciaTension);gananciaTension.connect(audioCtx.destination);
     tension.start();
     const buffer=audioCtx.createBuffer(1,audioCtx.sampleRate*2,audioCtx.sampleRate);
     const datos=buffer.getChannelData(0);
@@ -2468,7 +2463,7 @@ function actualizarAmbiente(dt,tiempo,esNoche){
   }
   if(musica){
     const tension=jugando?limitar(1-zombiCercano/52,0,1):0;
-    musica.gananciaTension.gain.value+=(tension*0.05-musica.gananciaTension.gain.value)*dt*1.6;
+    musica.gananciaTension.gain.value+=(tension*0.016-musica.gananciaTension.gain.value)*dt*1.6;
     const objetivoLluvia=lloviendo?0.045:0;
     musica.gananciaLluvia.gain.value+=(objetivoLluvia-musica.gananciaLluvia.gain.value)*dt*1.2;
   }
