@@ -46,7 +46,7 @@ const ANCHO=20000, ALTO=14000;
 const canvas=document.getElementById('juego'), ctx=canvas.getContext('2d');
 const estadoEl=document.getElementById('estado');
 let peer=null, soyAnfitrion=false, miId=null, conexiones=new Map();
-let mundo={dia:1,jugadores:[],zombis:[],botines:[],saqueadores:[],supervivientes:[],animales:[],trampas:[],lluvia:false,base:null,hijo:null,rescatado:false};
+let mundo={dia:1,jugadores:[],zombis:[],botines:[],saqueadores:[],supervivientes:[],animales:[],trampas:[],vehiculos:[],lluvia:false,base:null,hijo:null,rescatado:false};
 let siguienteId=1, tick=0, ultimoSpawn=0; const trozosExplorados=new Set();
 const teclas={}, raton={x:550,y:350,pulsado:false};
 let particulas=[], diarioAbierto=false, audioCtx=null, silencio=false;
@@ -207,6 +207,22 @@ function hacerAccion(id,accion){
     if(j.madera<20)return;
     j.madera-=20;
     mundo.base={x:j.x,y:j.y,nivel:1,muros:1,almacenComida:0,almacenMadera:0,huertos:[]};
+    return;
+  }
+  if(accion==='craftear'){
+    // Crafteo rápido: venda con tela, flechas/munición improvisada con madera y metal
+    if((j.tela||0)>=2){j.tela-=2;j.botiquines++;sonido('logro');}
+    else if(j.madera>=5&&(j.metal||0)>=2){j.madera-=5;j.metal-=2;j.municion+=12;sonido('logro');}
+    return;
+  }
+  if(accion==='vehiculo'){
+    const coche=(mundo.vehiculos||[]).find(v=>Math.hypot(v.x-j.x,v.y-j.y)<90);
+    if(coche&&!coche.conductor&&coche.combustible>0){coche.conductor=j.id;j.enVehiculo=coche.id;sonido('logro');}
+    else if(j.enVehiculo){
+      const v=mundo.vehiculos.find(v=>v.id===j.enVehiculo);
+      if(v){v.conductor=null;j.x=v.x+70;j.y=v.y;}
+      j.enVehiculo=null;
+    }
     return;
   }
   if(accion==='trampa'){
@@ -397,6 +413,12 @@ function bucleAnfitrion(){
         y:limitar(jugador.y+(Math.random()*1800-900),60,ALTO-60),
         vida:40,rumbo:Math.random()*Math.PI*2});
     }
+    if(nivel>=2&&Math.random()<0.35){
+      mundo.vehiculos.push({id:siguienteId++,
+        x:limitar(jugador.x+(Math.random()*1600-800),80,ANCHO-80),
+        y:limitar(jugador.y+(Math.random()*1600-800),80,ALTO-80),
+        combustible:20+Math.random()*60,color:['#b71c1c','#1565c0','#616161','#f9a825'][Math.floor(Math.random()*4)],conductor:null});
+    }
     // Recursos para saquear en la zona: comida, agua, munición, botiquines
     for(let i=0;i<3;i++){
       const tipos=['municion','botiquin','comida','agua'];
@@ -555,6 +577,15 @@ function dibujar(){
     ctx.beginPath();ctx.moveTo(x+28,y-24);ctx.lineTo(x+36,y-40);ctx.moveTo(x+24,y-24);ctx.lineTo(x+20,y-38);ctx.stroke();ctx.lineWidth=1;
     ctx.fillStyle='#6d4c41';ctx.fillRect(x-18,y+8,6,14);ctx.fillRect(x+12,y+8,6,14);
   }
+  for(const v of mundo.vehiculos||[]){
+    const x=v.x-cam.x,y=v.y-cam.y;
+    ctx.fillStyle='rgba(0,0,0,.3)';ctx.beginPath();ctx.ellipse(x,y+24,52,12,0,0,7);ctx.fill();
+    ctx.fillStyle=v.color;ctx.fillRect(x-48,y-20,96,40);
+    ctx.fillStyle='rgba(20,30,45,.9)';ctx.fillRect(x-26,y-16,48,32);
+    ctx.fillStyle='#111';ctx.beginPath();ctx.arc(x-32,y+20,11,0,7);ctx.arc(x+32,y+20,11,0,7);ctx.fill();
+    ctx.fillStyle='#fff';ctx.font='12px system-ui';
+    ctx.fillText('⛽ '+Math.round(v.combustible)+'%',x-26,y-30);
+  }
   for(const s of mundo.saqueadores||[]){
     const x=s.x-cam.x,y=s.y-cam.y;
     ctx.fillStyle='#8d2f2f';ctx.beginPath();ctx.arc(x,y,16,0,7);ctx.fill();
@@ -654,7 +685,7 @@ addEventListener('keydown',e=>{
   teclas[e.code]=true;
   if(e.code==='KeyJ')diarioAbierto=!diarioAbierto;
   if(e.code==='KeyM')silencio=!silencio;
-  const acciones={KeyF:'recolectar',KeyB:'base',KeyT:'huerto',KeyG:'plantar',KeyV:'muros',KeyR:'almacen',KeyZ:'trampa'};
+  const acciones={KeyF:'recolectar',KeyB:'base',KeyT:'huerto',KeyG:'plantar',KeyV:'muros',KeyR:'almacen',KeyZ:'trampa',KeyC:'craftear',KeyH:'vehiculo'};
   if(acciones[e.code]){
     if(soyAnfitrion)hacerAccion(miId,acciones[e.code]);
     else{const r=conexiones.get('anfitrion');if(r?.conn.open)r.conn.send({tipo:'accion',accion:acciones[e.code]});}
