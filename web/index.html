@@ -643,6 +643,18 @@ function dibujar(){
     }
     ctx.fillStyle='rgba(40,60,90,.18)';ctx.fillRect(0,0,canvas.width,canvas.height);
   }
+  // Atardecer dorado y linterna del jugador cuando oscurece
+  const faseLuz=((Date.now()/1000)%240)/240;
+  if(faseLuz>0.42&&faseLuz<0.58){ctx.fillStyle='rgba(255,140,40,.14)';ctx.fillRect(0,0,canvas.width,canvas.height);}
+  if(faseLuz>=0.58){
+    const yo=mundo.jugadores.find(j=>j.id===miId)||mundo.jugadores[0];
+    if(yo){
+      const lx=yo.x-cam.x,ly=yo.y-cam.y;
+      const cono=ctx.createRadialGradient(lx,ly,30,lx,ly,340);
+      cono.addColorStop(0,'rgba(255,240,180,.30)');cono.addColorStop(1,'rgba(255,240,180,0)');
+      ctx.fillStyle=cono;ctx.beginPath();ctx.arc(lx,ly,340,0,7);ctx.fill();
+    }
+  }
   // Ciclo día/noche: de noche los mutantes son más rápidos y peligrosos
   const faseNoche=((Date.now()/1000)%120)/120;
   if(faseNoche>0.62){ctx.fillStyle='rgba(5,8,30,'+Math.min(0.55,(faseNoche-0.62)*1.6)+')';ctx.fillRect(0,0,canvas.width,canvas.height);}
