@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Supervivencia 2D Cooperativo</title>
+<style>
+  body{font-family:system-ui,sans-serif;background:#17251b;color:#eef3ee;margin:0}
+  main{max-width:1120px;margin:0 auto;padding:16px}
+  .panel{background:#223528;border-radius:12px;padding:16px;margin-bottom:12px}
+  input,button{font-size:16px;padding:10px;border-radius:8px;border:0}
+  input{margin:4px}
+  button{background:#4caf50;color:white;cursor:pointer;margin:4px}
+  button.secundario{background:#546e5a}
+  canvas{background:#3a4a34;width:100%;border-radius:12px;display:block}
+  #estado{font-weight:700}
+  .ayuda{opacity:.85}
+</style>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+</head>
+<body>
+<main>
+  <h1>🧟 Supervivencia 2D Cooperativo</h1>
+  <section class="panel">
+    <p><strong>Multijugador gratis, sin registro, sin tarjeta y sin abrir puertos.</strong>
+    Uno crea la partida y comparte el código; el otro se une con ese código desde su casa.
+    La conexión es directa entre navegadores (WebRTC) usando el servicio público gratuito de PeerJS solo para encontrarse.</p>
+    <label>Tu nombre <input id="nombre" value="Ignacio"></label>
+    <button id="crear">Crear partida</button>
+    <label>Código <input id="codigo" placeholder="ABC123" maxlength="12"></label>
+    <button id="unirse" class="secundario">Unirse</button>
+    <p id="estado">Elige crear o unirte a una partida.</p>
+    <p class="ayuda">WASD moverse · ratón apuntar · clic disparar · Q botiquín · E comer.
+    Si una red muy restrictiva bloquea la conexión directa, la alternativa es la versión Java con Tailscale.</p>
+  </section>
+  <canvas id="juego" width="1100" height="700"></canvas>
+</main>
+<script>
+"use strict";
+const ANCHO=2400, ALTO=1600;
+const canvas=document.getElementById('juego'), ctx=canvas.getContext('2d');
+const estadoEl=document.getElementById('estado');
+let peer=null, soyAnfitrion=false, miId=null, conexiones=new Map();
+let mundo={dia:1,jugadores:[],zombis:[],botines:[]};
+let siguienteId=1, tick=0, ultimoSpawn=0;
+const teclas={}, raton={x:550,y:350,pulsado:false};
+
+function codigoAleatorio(){
+  const letras='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  return Array.from({length:6},()=>letras[Math.floor(Math.random()*letras.length)]).join('');
+}
+function nombreLimpio(){return (document.getElementById('nombre').value||'Jugador').trim().replace(/\s+/g,'_').slice(0,20)||'Jugador';}
+
+function nuevoJugador(nombre){
+  return {id:siguienteId++,nombre,x:ANCHO/2+(Math.random()*120-60),y:ALTO/2+(Math.random()*120-60),
+    vida:100,hambre:100,municion:30,botiquines:1,comida:1,vivo:true,dx:0,dy:0,atacar:false,angulo:0,ultimoDisparo:0};
+}
+
+document.getElementById('crear').onclick=()=>{
+  const codigo=codigoAleatorio();
+  document.getElementById('codigo').value=codigo;
+  peer=new Peer('supervivencia-ignacio-'+codigo.toLowerCase());
+  soyAnfitrion=true;
+  peer.on('open',()=>{
+    const yo=nuevoJugador(nombreLimpio()); miId=yo.id; mundo.jugadores=[yo];
+    estadoEl.textContent='Partida creada. Comparte este código con tu compañero: '+codigo;
+    setInterval(bucleAnfitrion,50);
+  });
+  peer.on('connection',conn=>{
+    conn.on('data',datos=>{
+      if(datos.tipo==='join'){
+        const jugador=nuevoJugador(datos.nombre);
+        conexiones.set(conn.peer,{conn,jugadorId:jugador.id});
+        mundo.jugadores.push(jugador);
+        conn.send({tipo:'welcome',id:jugador.id});
+        estadoEl.textContent=datos.nombre+' se ha unido. ¡A sobrevivir!';
+      }else if(datos.tipo==='input'){
+        const registro=conexiones.get(conn.peer);
+        const jugador=mundo.jugadores.find(j=>j.id===registro?.jugadorId);
+        if(jugador) Object.assign(jugador,{dx:datos.dx,dy:datos.dy,atacar:datos.atacar,angulo:datos.angulo});
+      }else if(datos.tipo==='usar'){
+        const registro=conexiones.get(conn.peer);
+        usarObjeto(registro?.jugadorId,datos.objeto);
+      }
+    });
+    conn.on('close',()=>{
+      const registro=conexiones.get(conn.peer);
+      if(registro) mundo.jugadores=mundo.jugadores.filter(j=>j.id!==registro.jugadorId);
+      conexiones.delete(conn.peer);
+    });
+  });
+  peer.on('error',e=>estadoEl.textContent='Error al crear la partida: '+e.type+'. Prueba otra vez.');
+};
+
+document.getElementById('unirse').onclick=()=>{
+  const codigo=document.getElementById('codigo').value.trim().toLowerCase();
+  if(!codigo){estadoEl.textContent='Escribe el código que te ha pasado el anfitrión.';return;}
+  peer=new Peer();
+  soyAnfitrion=false;
+  peer.on('open',()=>{
+    const conn=peer.connect('supervivencia-ignacio-'+codigo,{reliable:true});
+    conexiones.set('anfitrion',{conn});
+    conn.on('open',()=>{
+      conn.send({tipo:'join',nombre:nombreLimpio()});
+      estadoEl.textContent='Conectado. Esperando el mundo del anfitrión...';
+      setInterval(enviarInput,50);
+    });
+    conn.on('data',datos=>{
+      if(datos.tipo==='welcome'){miId=datos.id;estadoEl.textContent='Dentro de la partida. ¡A sobrevivir!';}
+      if(datos.tipo==='state') mundo=datos.mundo;
+    });
+    conn.on('error',()=>estadoEl.textContent='No se pudo conectar. Revisa el código y que el anfitrión tenga la partida creada.');
+  });
+  peer.on('error',e=>estadoEl.textContent='Error de conexión: '+e.type);
+};
+
+function miInput(){
+  const dx=(teclas.KeyD||teclas.ArrowRight?1:0)-(teclas.KeyA||teclas.ArrowLeft?1:0);
+  const dy=(teclas.KeyS||teclas.ArrowDown?1:0)-(teclas.KeyW||teclas.ArrowUp?1:0);
+  const yo=mundo.jugadores.find(j=>j.id===miId);
+  let angulo=0;
+  if(yo){const cam=camara(yo);angulo=Math.atan2((raton.y+cam.y)-yo.y,(raton.x+cam.x)-yo.x);}
+  return {dx,dy,atacar:raton.pulsado,angulo};
+}
+function enviarInput(){
+  const registro=conexiones.get('anfitrion');
+  if(registro?.conn.open) registro.conn.send({tipo:'input',...miInput()});
+}
+function usarObjeto(id,objeto){
+  const j=mundo.jugadores.find(x=>x.id===id);
+  if(!j||!j.vivo)return;
+  if(objeto==='botiquin'&&j.botiquines>0&&j.vida<100){j.botiquines--;j.vida=Math.min(100,j.vida+40);}
+  if(objeto==='comida'&&j.comida>0&&j.hambre<100){j.comida--;j.hambre=Math.min(100,j.hambre+45);}
+}
+
+function bucleAnfitrion(){
+  tick++;
+  if(tick%1200===0)mundo.dia++;
+  const yo=mundo.jugadores.find(j=>j.id===miId);
+  if(yo)Object.assign(yo,miInput());
+  for(const j of mundo.jugadores){
+    if(!j.vivo)continue;
+    const norma=Math.hypot(j.dx,j.dy);
+    if(norma>0){j.x=limitar(j.x+j.dx/norma*4.2,20,ANCHO-20);j.y=limitar(j.y+j.dy/norma*4.2,20,ALTO-20);}
+    if(tick%100===0&&j.hambre>0)j.hambre--;
+    if(j.hambre===0&&tick%40===0)j.vida-=2;
+    if(j.atacar)disparar(j);
+    for(const b of [...mundo.botines]){
+      if(Math.hypot(b.x-j.x,b.y-j.y)<34){
+        if(b.tipo==='municion')j.municion+=18;
+        if(b.tipo==='botiquin')j.botiquines++;
+        if(b.tipo==='comida')j.comida++;
+        mundo.botines=mundo.botines.filter(x=>x.id!==b.id);
+      }
+    }
+    if(j.vida<=0&&j.vivo){
+      j.vivo=false;
+      setTimeout(()=>{j.vida=50;j.hambre=Math.max(j.hambre,50);j.x=ANCHO/2;j.y=ALTO/2;j.vivo=true;},5000);
+    }
+  }
+  const ahora=Date.now();
+  for(const z of mundo.zombis){
+    let cercano=null,mejor=Infinity;
+    for(const j of mundo.jugadores){if(!j.vivo)continue;const d=Math.hypot(j.x-z.x,j.y-z.y);if(d<mejor){mejor=d;cercano=j;}}
+    if(!cercano)continue;
+    if(mejor>34){const v=1.7+Math.min(1.2,mundo.dia*0.08);z.x+=(cercano.x-z.x)/mejor*v;z.y+=(cercano.y-z.y)/mejor*v;}
+    else if(ahora-z.ultimoAtaque>800){z.ultimoAtaque=ahora;cercano.vida-=7;}
+  }
+  if(ahora-ultimoSpawn>4000&&mundo.jugadores.length){
+    ultimoSpawn=ahora;
+    const cantidad=2+mundo.dia+mundo.jugadores.length;
+    for(let i=0;i<cantidad;i++){
+      mundo.zombis.push({id:siguienteId++,x:Math.random()<.5?Math.random()*120:ANCHO-Math.random()*120,
+        y:Math.random()*ALTO,vida:60+mundo.dia*10,ultimoAtaque:0});
+    }
+    if(Math.random()<.4){
+      const tipos=['municion','botiquin','comida'];
+      mundo.botines.push({id:siguienteId++,x:80+Math.random()*(ANCHO-160),y:80+Math.random()*(ALTO-160),
+        tipo:tipos[Math.floor(Math.random()*tipos.length)]});
+    }
+  }
+  const estado={tipo:'state',mundo};
+  for(const {conn} of conexiones.values())if(conn.open)conn.send(estado);
+  dibujar();
+}
+
+function disparar(j){
+  const ahora=Date.now();
+  if(ahora-j.ultimoDisparo<280||j.municion<=0)return;
+  j.ultimoDisparo=ahora;j.municion--;
+  let objetivo=null,mejor=Infinity;
+  for(const z of mundo.zombis){
+    const d=Math.hypot(z.x-j.x,z.y-j.y);
+    let dif=Math.atan2(z.y-j.y,z.x-j.x)-j.angulo;
+    while(dif>Math.PI)dif-=2*Math.PI;while(dif<-Math.PI)dif+=2*Math.PI;
+    if(d<=420&&Math.abs(dif)<0.12&&d<mejor){mejor=d;objetivo=z;}
+  }
+  if(objetivo){
+    objetivo.vida-=34;
+    if(objetivo.vida<=0){
+      mundo.zombis=mundo.zombis.filter(z=>z.id!==objetivo.id);
+      if(Math.random()<.25)mundo.botines.push({id:siguienteId++,x:objetivo.x,y:objetivo.y,tipo:Math.random()<.5?'municion':'comida'});
+    }
+  }
+}
+function limitar(v,min,max){return Math.max(min,Math.min(max,v));}
+function camara(yo){
+  return {x:limitar(yo.x-canvas.width/2,0,Math.max(0,ANCHO-canvas.width)),
+          y:limitar(yo.y-canvas.height/2,0,Math.max(0,ALTO-canvas.height))};
+}
+function barra(x,y,ancho,fraccion,color){
+  ctx.fillStyle='#333';ctx.fillRect(x,y,ancho,5);
+  ctx.fillStyle=color;ctx.fillRect(x,y,ancho*limitar(fraccion,0,1),5);
+}
+function dibujar(){
+  const yo=mundo.jugadores.find(j=>j.id===miId);
+  const cam=yo?camara(yo):{x:0,y:0};
+  ctx.fillStyle='#3a4a34';ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.strokeStyle='#42543b';
+  for(let x=-cam.x%80;x<canvas.width;x+=80){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,canvas.height);ctx.stroke();}
+  for(let y=-cam.y%80;y<canvas.height;y+=80){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(canvas.width,y);ctx.stroke();}
+  for(const b of mundo.botines){
+    ctx.fillStyle=b.tipo==='botiquin'?'white':b.tipo==='comida'?'#e6a03c':'#dcc850';
+    ctx.fillRect(b.x-cam.x-8,b.y-cam.y-8,16,16);
+    ctx.fillStyle='#222';ctx.fillText(b.tipo[0].toUpperCase(),b.x-cam.x-4,b.y-cam.y+5);
+  }
+  for(const z of mundo.zombis){
+    const x=z.x-cam.x,y=z.y-cam.y;
+    ctx.fillStyle='#54823e';ctx.beginPath();ctx.arc(x,y,16,0,7);ctx.fill();
+    ctx.fillStyle='#325028';ctx.beginPath();ctx.arc(x,y,7,0,7);ctx.fill();
+    barra(x-18,y-26,36,Math.max(0,z.vida)/100,'red');
+  }
+  for(const j of mundo.jugadores){
+    const x=j.x-cam.x,y=j.y-cam.y;
+    ctx.fillStyle=!j.vivo?'gray':j.id===miId?'#3c78e6':'#e6aa3c';
+    ctx.beginPath();ctx.arc(x,y,16,0,7);ctx.fill();
+    ctx.fillStyle='white';ctx.font='bold 12px system-ui';ctx.fillText(j.nombre,x-20,y-24);
+    barra(x-20,y+20,40,Math.max(0,j.vida)/100,'limegreen');
+  }
+  ctx.fillStyle='rgba(0,0,0,.6)';ctx.fillRect(10,10,360,118);
+  ctx.fillStyle='white';ctx.font='bold 15px system-ui';
+  ctx.fillText('Día '+mundo.dia+' · Jugadores: '+mundo.jugadores.length+' · Zombis: '+mundo.zombis.length,22,34);
+  if(yo){
+    ctx.font='14px system-ui';
+    ctx.fillText('Vida: '+Math.max(0,Math.round(yo.vida))+'   Hambre: '+yo.hambre,22,58);
+    ctx.fillText('Munición: '+yo.municion+'   Botiquines (Q): '+yo.botiquines+'   Comida (E): '+yo.comida,22,80);
+    if(!yo.vivo)ctx.fillText('Has caído... reapareces en unos segundos',22,104);
+  }
+  ctx.font='12px system-ui';
+  ctx.fillText('WASD moverse · Ratón apuntar y disparar · Q botiquín · E comer',22,canvas.height-14);
+}
+addEventListener('keydown',e=>{
+  teclas[e.code]=true;
+  if(e.code==='KeyQ'||e.code==='KeyE'){
+    const objeto=e.code==='KeyQ'?'botiquin':'comida';
+    if(soyAnfitrion)usarObjeto(miId,objeto);
+    else{const r=conexiones.get('anfitrion');if(r?.conn.open)r.conn.send({tipo:'usar',objeto});}
+  }
+});
+addEventListener('keyup',e=>teclas[e.code]=false);
+canvas.addEventListener('mousedown',e=>{raton.pulsado=true;actualizarRaton(e);});
+addEventListener('mouseup',()=>raton.pulsado=false);
+canvas.addEventListener('mousemove',actualizarRaton);
+function actualizarRaton(e){
+  const r=canvas.getBoundingClientRect();
+  raton.x=(e.clientX-r.left)*canvas.width/r.width;
+  raton.y=(e.clientY-r.top)*canvas.height/r.height;
+}
+setInterval(()=>{if(!soyAnfitrion)dibujar();},50);
+dibujar();
+</script>
+</body>
+</html>
