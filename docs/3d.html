@@ -95,6 +95,18 @@
   #coop button:hover{background:#c62828;border-color:#c62828;color:#fff}
   #codigoPartida{position:absolute;left:26px;top:18px;text-shadow:0 2px 6px #000;font-size:15px;letter-spacing:2px;display:none}
   #codigoPartida b{color:#ffd98a;font-size:20px}
+  #pausa,#ajustes{position:fixed;inset:0;z-index:45;display:none;align-items:center;justify-content:center;background:rgba(4,8,10,.62);backdrop-filter:blur(3px)}
+  .tarjetaMenu{width:520px;max-width:94vw;max-height:92vh;overflow:auto;background:linear-gradient(165deg,rgba(22,28,20,.97),rgba(14,16,12,.97));border:1px solid #c9a86a;border-radius:18px;padding:30px 36px;box-shadow:0 30px 80px rgba(0,0,0,.85)}
+  .tarjetaMenu h2{font-family:Georgia,serif;font-weight:400;letter-spacing:4px;color:#ffd98a;font-size:26px;text-align:center;margin-bottom:6px}
+  .tarjetaMenu .subMenu{text-align:center;color:#b8ae97;font-size:13px;letter-spacing:1px;margin-bottom:20px}
+  .tarjetaMenu .botones{flex-direction:column;align-items:stretch;margin-top:14px}
+  .tarjetaMenu .botones button{padding:14px 20px}
+  .ajusteFila{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:9px 0;border-bottom:1px solid rgba(232,226,212,.12);font-size:15px}
+  .ajusteFila input[type=range]{width:210px;accent-color:#c9a86a}
+  .ajusteFila select{background:#141a12;color:#f2ecd8;border:1px solid #c9a86a;border-radius:8px;padding:7px 10px;font-family:inherit}
+  .ajusteSeccion{color:#ffd98a;letter-spacing:3px;font-size:12px;text-transform:uppercase;margin:20px 0 6px}
+  .teclaBtn{min-width:118px;cursor:pointer;background:rgba(0,0,0,.5);color:#ffd98a;border:1px solid rgba(255,217,138,.6);border-radius:8px;padding:7px 12px;font-family:inherit;font-size:14px}
+  .teclaBtn.esperando{background:#c62828;color:#fff;border-color:#fff}
   #cargando{position:fixed;inset:0;z-index:50;background:#06090c;display:flex;align-items:center;justify-content:center;
     letter-spacing:5px;font-size:14px;color:#ffd98a;text-transform:uppercase}
 </style>
@@ -123,7 +135,7 @@
     <div id="municion">24 <small>balas</small></div>
     <div id="ranuras"><b id="r1" class="activa">1 Pistola</b><b id="r2">2 Bate</b></div>
   </div>
-  <div id="interactuar"><b>F</b><span id="interactuarTexto"></span></div>
+  <div id="interactuar"><b>E / F</b><span id="interactuarTexto"></span></div>
   <div id="aviso"></div>
   <div id="mira"></div>
 </div>
@@ -133,7 +145,7 @@
   <table id="tablaInventario"></table>
   <div id="pesoFondo"><div id="pesoRelleno"></div></div>
   <p id="pesoTexto" style="font-size:13px;color:#a99f88"></p>
-  <p class="cerrar">Pulsa I para cerrar · Q botiquín · E comer · R beber · C venda · X munición · G antorcha · Z trampa · M mapa · H coche</p>
+  <p class="cerrar">Pulsa I o Tab para cerrar · R recargar · Q botiquín · Y beber · C venda · X munición · G antorcha · Z trampa · M mapa · H coche</p>
 </div>
 
 <div class="panel" id="diario">
@@ -155,9 +167,9 @@
     <tr><td>Ratón</td><td>Cámara en tercera persona (clic para capturar)</td></tr>
     <tr><td>Clic izquierdo</td><td>Disparar / golpear — el ruido atrae zombis</td></tr>
     <tr><td>1 / 2</td><td>Pistola / bate cuerpo a cuerpo</td></tr>
-    <tr><td>F</td><td>Saquear, talar, reclutar supervivientes</td></tr>
-    <tr><td>I / J</td><td>Inventario (límite de peso) / diario</td></tr>
-    <tr><td>Q · E · R</td><td>Botiquín · comer · beber</td></tr>
+    <tr><td>E / F</td><td>Coger, saquear, talar, reclutar supervivientes</td></tr>
+    <tr><td>I / Tab · J</td><td>Mochila (límite de peso) / diario</td></tr>
+    <tr><td>R · Q · Y</td><td>Recargar · botiquín · beber (comer: E sin botín cerca)</td></tr>
     <tr><td>B · T · V</td><td>Crear asentamiento · huerto · mejorar muros</td></tr>
     <tr><td>C · X · G · Z</td><td>Craftear venda · munición · antorcha · trampa de pinchos</td></tr>
     <tr><td>M</td><td>Mapa del valle (sin marcador de tu hijo)</td></tr>
@@ -188,8 +200,35 @@
     </div>
   </div>
   <div class="nota">Cooperativo hasta 8 jugadores con código de 6 letras, gratis y sin registro · Se juega en el navegador, sin instalar nada<br>
-  Crea la partida y comparte el código, o únete al de un amigo · Esc para soltar el ratón</div>
+  Crea la partida y comparte el código, o únete al de un amigo · Esc abre el menú de pausa y ajustes</div>
 </div>
+
+<div id="pausa"><div class="tarjetaMenu">
+  <h2>PAUSA</h2><div class="subMenu" id="pausaNota">La partida está en pausa</div>
+  <div class="botones">
+    <button id="btnContinuarPausa">▶ Continuar</button>
+    <button class="secundario" id="btnAjustes">⚙ Ajustes</button>
+    <button class="secundario" id="btnSalirMenu">Salir al menú principal</button>
+  </div>
+</div></div>
+
+<div id="ajustes"><div class="tarjetaMenu">
+  <h2>AJUSTES</h2><div class="subMenu">Se guardan automáticamente en este navegador</div>
+  <div class="ajusteSeccion">Sonido</div>
+  <div class="ajusteFila"><span>Volumen general</span><input type="range" id="ajVolumen" min="0" max="100" value="80"></div>
+  <div class="ajusteFila"><span>Efectos</span><input type="range" id="ajEfectos" min="0" max="100" value="90"></div>
+  <div class="ajusteFila"><span>Ambiente</span><input type="range" id="ajAmbiente" min="0" max="100" value="70"></div>
+  <div class="ajusteSeccion">Ratón y gráficos</div>
+  <div class="ajusteFila"><span>Sensibilidad del ratón</span><input type="range" id="ajSensibilidad" min="20" max="250" value="100"></div>
+  <div class="ajusteFila"><span>Calidad gráfica</span><select id="ajGraficos">
+    <option value="baja">Baja</option><option value="media">Media</option><option value="alta">Alta</option></select></div>
+  <div class="ajusteSeccion">Teclas — clic y pulsa la nueva</div>
+  <div id="listaTeclas"></div>
+  <div class="botones">
+    <button class="secundario" id="btnTeclasDefecto">Restaurar teclas por defecto</button>
+    <button id="btnVolverAjustes">Volver</button>
+  </div>
+</div></div>
 
 <div id="cargando">Cargando el valle…</div>
 
@@ -211,6 +250,22 @@ const entero=(min,max)=>Math.floor(aleatorio(min,max+1));
 const limitar=(v,min,max)=>Math.max(min,Math.min(max,v));
 const distancia2D=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 function semillaRuido(x,z){const s=Math.sin(x*12.9898+z*78.233)*43758.5453;return s-Math.floor(s);}
+
+// ---------- Ajustes guardados (volumen, ratón, gráficos, teclas) ----------
+const TECLAS_DEFECTO={adelante:'KeyW',atras:'KeyS',izquierda:'KeyA',derecha:'KeyD',
+  correr:'ShiftLeft',saltar:'Space',interactuar:'KeyF',mochila:'KeyI',recargar:'KeyR',
+  mapa:'KeyM',diario:'KeyJ',botiquin:'KeyQ',beber:'KeyY',construir:'KeyB',huerto:'KeyT',
+  muros:'KeyV',vehiculo:'KeyH',silencio:'KeyN'};
+const NOMBRES_ACCION={adelante:'Avanzar',atras:'Retroceder',izquierda:'Izquierda',derecha:'Derecha',
+  correr:'Correr',saltar:'Saltar',interactuar:'Coger / interactuar',mochila:'Mochila',
+  recargar:'Recargar',mapa:'Mapa',diario:'Diario',botiquin:'Botiquín',beber:'Beber',
+  construir:'Crear asentamiento',huerto:'Huerto',muros:'Mejorar muros',vehiculo:'Coche',silencio:'Silencio'};
+let ajustes={volumen:0.8,efectos:0.9,ambiente:0.7,sensibilidad:1,graficos:'alta',teclas:{...TECLAS_DEFECTO}};
+try{const guardados=JSON.parse(localStorage.getItem('tierra-muerta-ajustes')||'null');
+  if(guardados)ajustes={...ajustes,...guardados,teclas:{...TECLAS_DEFECTO,...(guardados.teclas||{})}};}catch(e){}
+function guardarAjustes(){try{localStorage.setItem('tierra-muerta-ajustes',JSON.stringify(ajustes));}catch(e){}}
+let enPausa=false,esperandoTecla=null;
+function nombreTecla(codigo){return codigo.replace('Key','').replace('Digit','').replace('ShiftLeft','Shift').replace('Space','Espacio');}
 
 // ---------- Mundo: dimensiones y relieve ----------
 const TAM=640;                       // lado del mapa en metros
@@ -1432,6 +1487,7 @@ const RECURSOS={
   semillas:{nombre:'Semillas',peso:0.1}
 };
 const inventario={comida:2,agua:2,municion:24,botiquin:1,madera:6,metal:0,tela:1,combustible:0,semillas:2};
+const TAM_CARGADOR=12;let cargador=TAM_CARGADOR,recargandoHasta=0;
 let mochilaNivel=0;
 const CAPACIDADES=[26,40,58,80];
 const NOMBRES_MOCHILA=['Bolsillos','Mochila pequeña','Mochila de senderismo','Mochila militar'];
@@ -1487,13 +1543,29 @@ function actualizarParticulas(dt){
 }
 
 // ---------- Sonido procedural ----------
-let audioCtx=null;
+let audioCtx=null,gananciaMaestra=null,gananciaEfectos=null,gananciaAmbiente=null;
+function asegurarAudio(){
+  asegurarAudio();
+  if(!gananciaMaestra){
+    gananciaMaestra=audioCtx.createGain();gananciaMaestra.connect(audioCtx.destination);
+    gananciaEfectos=audioCtx.createGain();gananciaEfectos.connect(gananciaMaestra);
+    gananciaAmbiente=audioCtx.createGain();gananciaAmbiente.connect(gananciaMaestra);
+    aplicarVolumen();
+  }
+  return audioCtx;
+}
+function aplicarVolumen(){
+  if(!gananciaMaestra)return;
+  gananciaMaestra.gain.value=silencioTotal?0:ajustes.volumen;
+  gananciaEfectos.gain.value=ajustes.efectos;
+  gananciaAmbiente.gain.value=ajustes.ambiente;
+}
 function sonido(tipo){
   if(silencioTotal)return;
   try{
-    audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+    asegurarAudio();
     const t=audioCtx.currentTime;
-    const ganancia=audioCtx.createGain();ganancia.connect(audioCtx.destination);
+    const ganancia=audioCtx.createGain();ganancia.connect(gananciaEfectos);
     if(tipo==='disparo'||tipo==='golpe'||tipo==='zombi'){
       const buffer=audioCtx.createBuffer(1,audioCtx.sampleRate*0.22,audioCtx.sampleRate);
       const datos=buffer.getChannelData(0);
@@ -1592,10 +1664,15 @@ function crearSuperviviente(x,z,nombre,esHijo=false){
             'character-female-e','character-male-f'][entero(0,5)]};
   supervivientes.push(s);return s;
 }
-PUEBLOS.forEach((pueblo,i)=>{
-  crearSuperviviente(pueblo.x+aleatorio(-30,30),pueblo.z+aleatorio(-30,30),NOMBRES[i*2]);
-  crearSuperviviente(pueblo.x+aleatorio(-38,38),pueblo.z+aleatorio(-38,38),NOMBRES[i*2+1]);
-});
+{ // Semilla fija: todos los clientes generan supervivientes y botín idénticos
+  let semilla=20261218;
+  const rng=()=>{semilla=(semilla*1664525+1013904223)>>>0;return semilla/4294967296;};
+  window.__rngMundo=rng;
+  PUEBLOS.forEach((pueblo,i)=>{
+    crearSuperviviente(pueblo.x+(rng()*60-30),pueblo.z+(rng()*60-30),NOMBRES[i*2]);
+    crearSuperviviente(pueblo.x+(rng()*76-38),pueblo.z+(rng()*76-38),NOMBRES[i*2+1]);
+  });
+}
 const hijo=crearSuperviviente(HIJO_POS.x,HIJO_POS.z,'tu hijo',true);
 hijo.modelo='character-male-c';
 let hijoRescatado=false;
@@ -1620,19 +1697,21 @@ function crearBotin(x,z,tipo,cantidad){
   escena.add(grupo);
   botines.push({id:contadorBotin++,x,z,tipo,cantidad,grupo,brillo,recogido:false});
 }
-for(const pueblo of PUEBLOS){
-  const tipos=['comida','agua','municion','botiquin','madera','metal','tela','combustible','semillas'];
-  for(let i=0;i<26;i++){
-    const a=Math.random()*Math.PI*2,r=aleatorio(6,pueblo.radio);
-    const tipo=tipos[entero(0,tipos.length-1)];
-    crearBotin(pueblo.x+Math.cos(a)*r,pueblo.z+Math.sin(a)*r,tipo,
-      tipo==='municion'?entero(6,18):entero(1,4));
+{ const rng=window.__rngMundo;
+  for(const pueblo of PUEBLOS){
+    const tipos=['comida','agua','municion','botiquin','madera','metal','tela','combustible','semillas'];
+    for(let i=0;i<26;i++){
+      const a=rng()*Math.PI*2,r=6+rng()*(pueblo.radio-6);
+      const tipo=tipos[Math.floor(rng()*tipos.length)];
+      crearBotin(pueblo.x+Math.cos(a)*r,pueblo.z+Math.sin(a)*r,tipo,
+        tipo==='municion'?6+Math.floor(rng()*13):1+Math.floor(rng()*4));
+    }
+    crearBotin(pueblo.x+(rng()*40-20),pueblo.z+(rng()*40-20),'mochila',1);
   }
-  crearBotin(pueblo.x+aleatorio(-20,20),pueblo.z+aleatorio(-20,20),'mochila',1);
-}
-for(let i=0;i<30;i++){
-  const x=aleatorio(-285,290),z=aleatorio(-245,250);
-  crearBotin(x,z,['comida','agua','madera','semillas'][entero(0,3)],entero(1,3));
+  for(let i=0;i<30;i++){
+    const x=-285+rng()*575,z=-245+rng()*495;
+    crearBotin(x,z,['comida','agua','madera','semillas'][Math.floor(rng()*4)],1+Math.floor(rng()*3));
+  }
 }
 
 // ---------- Asentamiento ----------
@@ -2062,27 +2141,37 @@ let jugando=false,panelAbierto=null;
 let camYaw=2.25,camPitch=0.34;
 addEventListener('keydown',e=>{
   teclas[e.code]=true;
+  if(esperandoTecla){e.preventDefault();
+    if(e.code!=='Escape'){ajustes.teclas[esperandoTecla]=e.code;guardarAjustes();}
+    esperandoTecla=null;refrescarListaTeclas();return;}
+  if(e.code==='Tab')e.preventDefault();
   if(!jugando)return;
-  if(e.code==='KeyI')alternarPanel('inventario');
-  if(e.code==='KeyM')alternarMapa();
-  if(e.code==='KeyN'){silencioTotal=!silencioTotal;if(musica){musica.gananciaTension.gain.value=0;musica.gananciaLluvia.gain.value=0;}aviso(silencioTotal?'Sonido silenciado (N para reactivar)':'Sonido activado',2.5);}
-  if(e.code==='KeyJ')alternarPanel('diario');
+  if(e.code==='Escape'){alternarPausa();return;}
+  if(enPausa)return;
+  const T=ajustes.teclas;
+  if(e.code===T.mochila||e.code==='Tab'||e.code==='KeyI')alternarPanel('inventario');
+  if(e.code===T.mapa)alternarMapa();
+  if(e.code===T.silencio){silencioTotal=!silencioTotal;if(musica){musica.gananciaTension.gain.value=0;musica.gananciaLluvia.gain.value=0;}aplicarVolumen();aviso(silencioTotal?'Sonido silenciado':'Sonido activado',2.5);}
+  if(e.code===T.diario)alternarPanel('diario');
   if(panelAbierto)return;
   if(e.code==='Digit1')cambiarArma('pistola');
   if(e.code==='Digit2')cambiarArma('bate');
-  if(e.code==='KeyF')interactuar();
-  if(e.code==='KeyQ')usarBotiquin();
-  if(e.code==='KeyE')comer();
-  if(e.code==='KeyR')beber();
+  if(e.code===T.interactuar||e.code==='KeyF'||e.code==='KeyE'){
+    if(interaccionActual)interactuar();
+    else if(e.code==='KeyE')comer();
+  }
+  if(e.code===T.recargar||e.code==='KeyR')recargar();
+  if(e.code===T.botiquin)usarBotiquin();
+  if(e.code===T.beber)beber();
   if(e.code==='KeyC')craftear();
   if(e.code==='KeyX')craftearMunicion();
   if(e.code==='KeyG')alternarAntorcha();
   if(e.code==='KeyZ')colocarTrampa();
-  if(e.code==='KeyH')alternarVehiculo();
-  if(e.code==='KeyB')intentarAsentamiento();
-  if(e.code==='KeyT')intentarHuerto();
-  if(e.code==='KeyV')intentarMuros();
-  if(e.code==='Space'&&jugador.y<=alturaTerreno(jugador.x,jugador.z)+0.05)jugador.vy=5.4;
+  if(e.code===T.vehiculo)alternarVehiculo();
+  if(e.code===T.construir)intentarAsentamiento();
+  if(e.code===T.huerto)intentarHuerto();
+  if(e.code===T.muros)intentarMuros();
+  if(e.code===T.saltar&&jugador.y<=alturaTerreno(jugador.x,jugador.z)+0.05)jugador.vy=5.4;
 });
 addEventListener('keyup',e=>{teclas[e.code]=false;});
 canvas.addEventListener('click',()=>{
@@ -2090,8 +2179,8 @@ canvas.addEventListener('click',()=>{
 });
 addEventListener('mousemove',e=>{
   if(document.pointerLockElement!==canvas||!jugando)return;
-  camYaw-=e.movementX*0.0026;
-  camPitch=limitar(camPitch+e.movementY*0.0022,-0.12,1.05);
+  camYaw-=e.movementX*0.0026*ajustes.sensibilidad;
+  camPitch=limitar(camPitch+e.movementY*0.0022*ajustes.sensibilidad,-0.12,1.05);
 });
 addEventListener('mousedown',e=>{
   if(!jugando||panelAbierto||document.pointerLockElement!==canvas)return;
@@ -2122,7 +2211,7 @@ function actualizarHUD(horaDecimal,dia){
   $('bEnergia').style.width=limitar(jugador.energia,0,100)+'%';
   $('armaNombre').textContent=jugador.arma==='pistola'?'Pistola':'Bate con clavos';
   $('municion').innerHTML=jugador.arma==='pistola'
-    ?`${inventario.municion} <small>balas</small>`:'∞ <small>golpes</small>';
+    ?`${cargador} <small>/ ${inventario.municion} balas · R recargar</small>`:'∞ <small>golpes</small>';
   $('r1').classList.toggle('activa',jugador.arma==='pistola');
   $('r2').classList.toggle('activa',jugador.arma==='bate');
   const hh=Math.floor(horaDecimal),mm=Math.floor((horaDecimal-hh)*60);
@@ -2182,8 +2271,9 @@ function atacar(){
   const ahora=performance.now()/1000;
   if(jugador.arma==='pistola'){
     if(ahora-jugador.ultimoDisparo<0.34)return;
-    if(inventario.municion<=0){aviso('Sin munición. Pulsa 2 para el bate o C para craftear.');sonido('golpe');return;}
-    jugador.ultimoDisparo=ahora;inventario.municion--;
+    if(ahora<recargandoHasta)return;
+    if(cargador<=0){aviso(inventario.municion>0?'Cargador vacío: pulsa R para recargar.':'Sin munición. Pulsa 2 para el bate o X para craftear.');sonido('golpe');return;}
+    jugador.ultimoDisparo=ahora;cargador--;
     jugador.ataque=1;sonido('disparo');
     retroceso=1;destelloBocacha();   // game feel: retroceso y luz de bocacha
     const dir=direccionCamara();
@@ -2273,6 +2363,16 @@ function beber(){
   if(inventario.agua<=0){aviso('No tienes agua.');return;}
   inventario.agua--;jugador.sed=Math.min(100,jugador.sed+42);sonido('logro');
 }
+function recargar(){
+  if(jugador.arma!=='pistola'){aviso('El bate no se recarga. Pulsa 1 para la pistola.');return;}
+  if(cargador>=TAM_CARGADOR){aviso('Cargador lleno.');return;}
+  if(inventario.municion<=0){aviso('Sin balas de reserva. Saquea munición o craftea con X.');sonido('golpe');return;}
+  const faltan=TAM_CARGADOR-cargador,metidas=Math.min(faltan,inventario.municion);
+  cargador+=metidas;inventario.municion-=metidas;
+  recargandoHasta=performance.now()/1000+1.1;
+  aviso(`Recargando… ${cargador} / ${TAM_CARGADOR}`,1.6);sonido('golpe');
+  setTimeout(()=>sonido('logro'),650);
+}
 function craftear(){
   if(inventario.tela>=2){
     inventario.tela-=2;inventario.botiquin++;
@@ -2327,7 +2427,7 @@ function intentarMuros(){
 // Interacción contextual con F
 let interaccionActual=null;
 function detectarInteraccion(){
-  let mejor=null,mejorDist=3.1;
+  let mejor=null,mejorDist=4.2;
   for(const botin of botines){
     if(botin.recogido)continue;
     const d=distancia2D(jugador,botin);
@@ -2344,7 +2444,7 @@ function detectarInteraccion(){
   if(!mejor){
     for(const arbol of posicionesArboles){
       const d=Math.hypot(jugador.x-arbol.x,jugador.z-arbol.z);
-      if(d<2.6){mejor={tipo:'talar',texto:'Talar árbol (+4 madera)'};break;}
+      if(d<3.4){mejor={tipo:'talar',texto:'Talar árbol (+4 madera)'};break;}
     }
   }
   interaccionActual=mejor;
@@ -2356,7 +2456,7 @@ function detectarInteraccion(){
 function interactuar(){
   const accion=interaccionActual;if(!accion)return;
   if(modoRed==='invitado'&&accion.tipo==='botin'){
-    enviarAlAnfitrion({tipo:'saquear',botinId:accion.botin.id});return;
+    enviarAlAnfitrion({tipo:'saquear',botinId:accion.botin.id,x:jugador.x,z:jugador.z,botinTipo:accion.botin.tipo,cantidad:accion.botin.cantidad});aviso('Recogiendo…',1.2);return;
   }
   if(modoRed==='invitado'&&accion.tipo==='superviviente'){
     enviarAlAnfitrion({tipo:'reclutar',indice:supervivientes.indexOf(accion.superviviente)});return;
@@ -2457,11 +2557,11 @@ function actualizarJugador(dt,tiempo){
   const dir=direccionCamara();
   const derecha={x:-dir.z,z:dir.x};
   let mx=0,mz=0;
-  if(teclas.KeyW){mx+=dir.x;mz+=dir.z;}
-  if(teclas.KeyS){mx-=dir.x;mz-=dir.z;}
-  if(teclas.KeyD){mx+=derecha.x;mz+=derecha.z;}
-  if(teclas.KeyA){mx-=derecha.x;mz-=derecha.z;}
-  const corriendo=(teclas.ShiftLeft||teclas.ShiftRight)&&jugador.energia>2;
+  if(teclas[ajustes.teclas.adelante]){mx+=dir.x;mz+=dir.z;}
+  if(teclas[ajustes.teclas.atras]){mx-=dir.x;mz-=dir.z;}
+  if(teclas[ajustes.teclas.derecha]){mx+=derecha.x;mz+=derecha.z;}
+  if(teclas[ajustes.teclas.izquierda]){mx-=derecha.x;mz-=derecha.z;}
+  const corriendo=(teclas[ajustes.teclas.correr]||teclas.ShiftRight)&&jugador.energia>2;
   const velocidadObjetivo=(mx||mz)?(corriendo?7.4:4.5):0;
   jugador.velocidad+=(velocidadObjetivo-jugador.velocidad)*Math.min(dt*9,1);
   if(mx||mz){
@@ -2858,7 +2958,7 @@ function alternarAntorcha(){
 let ultimoPaso=0,ultimoGrunido=0;
 function sonidoPaso(enCarretera){
   try{
-    audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+    asegurarAudio();
     const t=audioCtx.currentTime;
     const buffer=audioCtx.createBuffer(1,audioCtx.sampleRate*0.09,audioCtx.sampleRate);
     const datos=buffer.getChannelData(0);
@@ -2868,13 +2968,13 @@ function sonidoPaso(enCarretera){
     filtro.frequency.value=enCarretera?1500:520;   // asfalto suena más duro que hierba
     const g=audioCtx.createGain();g.gain.setValueAtTime(0.12,t);
     g.gain.exponentialRampToValueAtTime(0.001,t+0.09);
-    fuente.connect(filtro);filtro.connect(g);g.connect(audioCtx.destination);
+    fuente.connect(filtro);filtro.connect(g);g.connect(gananciaEfectos);
     fuente.start(t);
   }catch(e){}
 }
 function grunidoZombi(distancia){
   try{
-    audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+    asegurarAudio();
     const t=audioCtx.currentTime;
     const osc=audioCtx.createOscillator();osc.type='sawtooth';
     osc.frequency.setValueAtTime(aleatorio(62,88),t);
@@ -2885,7 +2985,7 @@ function grunidoZombi(distancia){
     g.gain.setValueAtTime(0.001,t);
     g.gain.exponentialRampToValueAtTime(Math.max(vol,0.002),t+0.12);
     g.gain.exponentialRampToValueAtTime(0.001,t+0.6);
-    osc.connect(filtro);filtro.connect(g);g.connect(audioCtx.destination);
+    osc.connect(filtro);filtro.connect(g);g.connect(gananciaEfectos);
     osc.start(t);osc.stop(t+0.65);
   }catch(e){}
 }
@@ -2894,12 +2994,12 @@ let musica=null,silencioTotal=false;
 function iniciarMusica(){
   if(musica)return;
   try{
-    audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+    asegurarAudio();
     // Sin pad continuo: producía un zumbido de fondo permanente.
     const tension=audioCtx.createOscillator();tension.type='sine';tension.frequency.value=49;
     const filtroTension=audioCtx.createBiquadFilter();filtroTension.type='lowpass';filtroTension.frequency.value=180;
     const gananciaTension=audioCtx.createGain();gananciaTension.gain.value=0;
-    tension.connect(filtroTension);filtroTension.connect(gananciaTension);gananciaTension.connect(audioCtx.destination);
+    tension.connect(filtroTension);filtroTension.connect(gananciaTension);gananciaTension.connect(gananciaAmbiente);
     tension.start();
     const buffer=audioCtx.createBuffer(1,audioCtx.sampleRate*2,audioCtx.sampleRate);
     const datos=buffer.getChannelData(0);
@@ -2909,7 +3009,7 @@ function iniciarMusica(){
     filtroLluvia.frequency.value=1700;
     const gananciaLluvia=audioCtx.createGain();gananciaLluvia.gain.value=0;
     ruido.connect(filtroLluvia);filtroLluvia.connect(gananciaLluvia);
-    gananciaLluvia.connect(audioCtx.destination);ruido.start();
+    gananciaLluvia.connect(gananciaAmbiente);ruido.start();
     musica={gananciaTension,gananciaLluvia};
   }catch(e){}
 }
@@ -2962,12 +3062,12 @@ function alternarVehiculo(){
 }
 function actualizarVehiculo(dt){
   const c=vehiculoActual;if(!c)return;
-  const acelera=(teclas.KeyW?1:0)-(teclas.KeyS?0.65:0);
+  const acelera=(teclas[ajustes.teclas.adelante]?1:0)-(teclas[ajustes.teclas.atras]?0.65:0);
   c.velocidad+=acelera*13*dt;
   c.velocidad-=c.velocidad*0.55*dt;
   c.velocidad=limitar(c.velocidad,-9,24);
   if(Math.abs(c.velocidad)>0.4){
-    const giro=((teclas.KeyA?1:0)-(teclas.KeyD?1:0))*0.85*dt*Math.sign(c.velocidad);
+    const giro=((teclas[ajustes.teclas.izquierda]?1:0)-(teclas[ajustes.teclas.derecha]?1:0))*0.85*dt*Math.sign(c.velocidad);
     c.rotY+=giro;
     c.x=limitar(c.x+Math.sin(c.rotY)*c.velocidad*dt,-TAM/2+14,TAM/2-14);
     c.z=limitar(c.z+Math.cos(c.rotY)*c.velocidad*dt,-TAM/2+14,TAM/2-14);
@@ -3384,7 +3484,7 @@ function procesarMensajeInvitado(id,m){
     if(mejor)danarZombi(mejor,m.tipo==='disparo'?(Math.random()<0.18?95:38):46);
   }else if(m.tipo==='saquear'){
     const botin=botines.find(b=>b.id===m.botinId);
-    if(botin&&!botin.recogido&&Math.hypot(botin.x-remoto.x,botin.z-remoto.z)<6){
+    if(botin&&!botin.recogido&&Math.hypot(botin.x-(m.x??remoto.x),botin.z-(m.z??remoto.z))<9){
       botin.recogido=true;escena.remove(botin.grupo);
       enviarAInvitado(id,{tipo:'botin',botinTipo:botin.tipo,cantidad:botin.cantidad});
       difundir({tipo:'botinRecogido',botinId:botin.id});
@@ -3578,7 +3678,8 @@ const reloj=new THREE.Clock();
 let tiempoTotal=0;
 function bucle(){
   requestAnimationFrame(bucle);
-  const dt=Math.min(reloj.getDelta(),0.05);
+  const dtCrudo=Math.min(reloj.getDelta(),0.05);
+  const dt=(enPausa&&modoRed==='solo')?0:dtCrudo;
   tiempoTotal+=dt;
   const esNoche=actualizarCielo(dt);
   if(jugando&&!panelAbierto&&!vehiculoActual)actualizarJugador(dt,tiempoTotal);
@@ -3611,6 +3712,73 @@ function bucle(){
   if(jugando)actualizarHUD(horaDecimal,dia);
   renderer.render(escena,camara);
 }
+
+// ---------- Menú de pausa y ajustes ----------
+function aplicarGraficos(){
+  const q=ajustes.graficos;
+  renderer.setPixelRatio(q==='baja'?1:q==='media'?Math.min(devicePixelRatio,1.5):Math.min(devicePixelRatio,2));
+  renderer.shadowMap.enabled=q!=='baja';
+  sol.castShadow=q!=='baja';
+  if(sol.shadow&&sol.shadow.mapSize)sol.shadow.mapSize.set(q==='alta'?2048:1024,q==='alta'?2048:1024);
+  if(sol.shadow&&sol.shadow.map){sol.shadow.map.dispose();sol.shadow.map=null;}
+  escena.fog.density=q==='baja'?0.0034:q==='media'?0.0026:0.0021;
+  escena.traverse(o=>{if(o.material)o.material.needsUpdate=true;});
+}
+function refrescarListaTeclas(){
+  $('listaTeclas').innerHTML=Object.keys(NOMBRES_ACCION).map(accion=>
+    `<div class="ajusteFila"><span>${NOMBRES_ACCION[accion]}</span>
+     <button class="teclaBtn${esperandoTecla===accion?' esperando':''}" data-accion="${accion}">${
+       esperandoTecla===accion?'Pulsa una tecla…':nombreTecla(ajustes.teclas[accion])}</button></div>`).join('');
+  for(const btn of document.querySelectorAll('.teclaBtn'))
+    btn.addEventListener('click',()=>{esperandoTecla=btn.dataset.accion;refrescarListaTeclas();});
+}
+function sincronizarAjustesUI(){
+  $('ajVolumen').value=Math.round(ajustes.volumen*100);
+  $('ajEfectos').value=Math.round(ajustes.efectos*100);
+  $('ajAmbiente').value=Math.round(ajustes.ambiente*100);
+  $('ajSensibilidad').value=Math.round(ajustes.sensibilidad*100);
+  $('ajGraficos').value=ajustes.graficos;
+  refrescarListaTeclas();
+}
+function abrirPausa(){
+  if(!jugando||enPausa)return;
+  enPausa=true;
+  $('pausaNota').textContent=modoRed==='solo'
+    ?'La partida está en pausa'
+    :'Menú abierto — tus amigos siguen jugando';
+  $('pausa').style.display='flex';
+  if(document.pointerLockElement===canvas)document.exitPointerLock();
+}
+function cerrarPausa(){
+  enPausa=false;$('pausa').style.display='none';$('ajustes').style.display='none';
+  canvas.requestPointerLock();
+}
+function alternarPausa(){enPausa?cerrarPausa():abrirPausa();}
+document.addEventListener('pointerlockchange',()=>{
+  // Escape sale del pointer lock: eso abre el menú de pausa
+  if(jugando&&!enPausa&&document.pointerLockElement!==canvas&&!panelAbierto)
+    setTimeout(()=>{if(jugando&&!enPausa&&document.pointerLockElement!==canvas)abrirPausa();},60);
+});
+$('btnContinuarPausa').addEventListener('click',cerrarPausa);
+$('btnAjustes').addEventListener('click',()=>{
+  $('pausa').style.display='none';sincronizarAjustesUI();$('ajustes').style.display='flex';});
+$('btnVolverAjustes').addEventListener('click',()=>{
+  $('ajustes').style.display='none';if(jugando)$('pausa').style.display='flex';});
+$('btnSalirMenu').addEventListener('click',()=>location.reload());
+$('btnTeclasDefecto').addEventListener('click',()=>{
+  ajustes.teclas={...TECLAS_DEFECTO};guardarAjustes();refrescarListaTeclas();});
+for(const [id,clave] of [['ajVolumen','volumen'],['ajEfectos','efectos'],['ajAmbiente','ambiente']])
+  $(id).addEventListener('input',e=>{ajustes[clave]=e.target.value/100;guardarAjustes();asegurarAudio();aplicarVolumen();});
+$('ajSensibilidad').addEventListener('input',e=>{
+  ajustes.sensibilidad=e.target.value/100;guardarAjustes();});
+$('ajGraficos').addEventListener('change',e=>{
+  ajustes.graficos=e.target.value;guardarAjustes();aplicarGraficos();});
+aplicarGraficos();
+// Gancho de depuración para verificar controles
+window.__controles={interactuar,recargar,abrirPausa,cerrarPausa,
+  get cargador(){return cargador;},get enPausa(){return enPausa;},
+  get panelAbierto(){return panelAbierto;},inventario,ajustes,
+  alternarPanel,detectarInteraccion,get interaccion(){return interaccionActual;}};
 
 // ---------- Pantalla de título ----------
 $('btnAyuda').addEventListener('click',()=>{$('ayuda').style.display='block';});
