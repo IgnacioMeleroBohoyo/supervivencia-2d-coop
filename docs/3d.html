@@ -47,6 +47,13 @@
   #interactuar b{color:#1c1710;background:#ffd98a;border-radius:6px;padding:1px 8px;margin-right:9px}
   #aviso{position:absolute;left:50%;top:30%;transform:translateX(-50%);font-size:21px;letter-spacing:1px;
     text-shadow:0 2px 12px #000;opacity:0;transition:opacity .4s;text-align:center}
+  #equipo{position:absolute;left:22px;top:64px;width:218px;display:none;background:linear-gradient(160deg,rgba(16,20,16,.72),rgba(16,20,16,.45));border:1px solid rgba(127,212,255,.35);border-radius:14px;padding:10px 14px;backdrop-filter:blur(3px)}
+  #equipo h3{font-size:10px;letter-spacing:3px;color:#7fd4ff;text-transform:uppercase;margin-bottom:7px}
+  .companero{margin-top:6px;font-size:13px}
+  .companero .fondo{height:7px;background:rgba(0,0,0,.6);border:1px solid rgba(232,226,212,.3);border-radius:5px;overflow:hidden;margin-top:2px}
+  .companero .relleno{height:100%;background:linear-gradient(90deg,#2e7d32,#66bb6a);transition:width .25s}
+  .companero.caido{color:#ff8a80}.companero.caido .relleno{background:#c62828}
+  #mision{position:absolute;left:50%;top:112px;transform:translateX(-50%);font-size:13.5px;color:#ffe9b8;background:rgba(12,16,12,.5);border:1px solid rgba(255,217,138,.22);border-radius:999px;padding:4px 18px;text-shadow:0 1px 4px #000;white-space:nowrap}
   #mira{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:6px;height:6px;border-radius:50%;
     background:rgba(255,255,255,.85);box-shadow:0 0 6px #000}
   /* ---------- Paneles ---------- */
@@ -123,6 +130,8 @@
   <div id="codigoPartida"></div>
   <div id="brujula"><div id="brujulaCinta"></div><div id="brujulaMarca"></div></div>
   <div id="objetivo"><small>Objetivo</small><span id="objetivoTexto">Encuentra a tu hijo</span></div>
+  <div id="equipo"><h3>Equipo</h3><div id="listaEquipo"></div></div>
+  <div id="mision"></div>
   <div id="reloj"><span id="hora">07:30</span><small id="dia">Día 1</small></div>
   <div id="estado">
     <div class="barra"><span>♥ Vida</span><div class="fondo"><div class="relleno" id="bVida" style="width:100%"></div></div></div>
@@ -133,7 +142,7 @@
   <div id="armas">
     <div id="armaNombre">Pistola</div>
     <div id="municion">24 <small>balas</small></div>
-    <div id="ranuras"><b id="r1" class="activa">1 Pistola</b><b id="r2">2 Bate</b></div>
+    <div id="ranuras"></div>
   </div>
   <div id="interactuar"><b>E / F</b><span id="interactuarTexto"></span></div>
   <div id="aviso"></div>
@@ -166,7 +175,8 @@
     <tr><td>W A S D</td><td>Moverse · Shift correr · Espacio saltar</td></tr>
     <tr><td>Ratón</td><td>Cámara en tercera persona (clic para capturar)</td></tr>
     <tr><td>Clic izquierdo</td><td>Disparar / golpear — el ruido atrae zombis</td></tr>
-    <tr><td>1 / 2</td><td>Pistola / bate cuerpo a cuerpo</td></tr>
+    <tr><td>1-5 · rueda</td><td>Pistola · escopeta · rifle · bate · machete (los que saquees)</td></tr>
+    <tr><td>E / F junto a un compañero caído</td><td>Reanimarlo (quédate cerca unos segundos)</td></tr>
     <tr><td>E / F</td><td>Coger, saquear, talar, reclutar supervivientes</td></tr>
     <tr><td>I / Tab · J</td><td>Mochila (límite de peso) / diario</td></tr>
     <tr><td>R · Q · Y</td><td>Recargar · botiquín · beber (comer: E sin botín cerca)</td></tr>
@@ -1453,12 +1463,12 @@ function animarHumanoide(h,velocidad,tiempo,atacando=0,arma=null){
     if(h.cabeza)h.cabeza.rotation.z=0.16+Math.sin(tiempo*1.4)*0.07;
     return;
   }
-  if(atacando>0&&arma!=='pistola'){ // golpe de bate
+  if(atacando>0&&arma&&!esArmaFuego(arma)){ // golpe cuerpo a cuerpo
     e.brazoDer.rotation.x=-2.5+atacando*2.9;
     e.codoDer.rotation.x=-0.4+atacando*0.5;
     e.brazoIzq.rotation.x=-paso*0.5*amplitud;
     e.codoIzq.rotation.x=-0.5;
-  }else if(arma==='pistola'){ // apuntando con las dos manos
+  }else if(esArmaFuego(arma)){ // apuntando con las dos manos
     const retroceso=atacando>0?atacando*0.22:0;
     e.brazoDer.rotation.x=-1.42+retroceso;
     e.brazoIzq.rotation.x=-1.34+retroceso;
@@ -1477,17 +1487,30 @@ function animarHumanoide(h,velocidad,tiempo,atacando=0,arma=null){
 const jugador={
   x:SPAWN.x,z:SPAWN.z,y:alturaTerreno(SPAWN.x,SPAWN.z),vy:0,angulo:Math.PI/2,
   vida:100,hambre:88,sed:84,energia:100,velocidad:0,arma:'pistola',
-  ataque:0,ultimoDisparo:0,muerto:false
+  ataque:0,ultimoDisparo:0,muerto:false,caido:false,caidoHasta:0
 };
 const RECURSOS={
   comida:{nombre:'Comida',peso:0.4},agua:{nombre:'Agua',peso:0.6},
   municion:{nombre:'Munición',peso:0.05},botiquin:{nombre:'Botiquines',peso:0.5},
   madera:{nombre:'Madera',peso:1.1},metal:{nombre:'Metal',peso:1.4},
   tela:{nombre:'Tela',peso:0.3},combustible:{nombre:'Combustible',peso:2.2},
-  semillas:{nombre:'Semillas',peso:0.1}
+  semillas:{nombre:'Semillas',peso:0.1},cartuchos:{nombre:'Cartuchos de escopeta',peso:0.09},
+  balasRifle:{nombre:'Munición de rifle',peso:0.07}
 };
-const inventario={comida:2,agua:2,municion:24,botiquin:1,madera:6,metal:0,tela:1,combustible:0,semillas:2};
-const TAM_CARGADOR=12;let cargador=TAM_CARGADOR,recargandoHasta=0;
+const inventario={comida:2,agua:2,municion:24,botiquin:1,madera:6,metal:0,tela:1,combustible:0,semillas:2,cartuchos:0,balasRifle:0};
+const TAM_CARGADOR=12;let recargandoHasta=0;
+// Armas saqueables: daño, alcance, ruido y munición propios. 1-5 y rueda del ratón.
+const ARMAS={
+  pistola:{nombre:'Pistola',fuego:true,dano:38,critico:95,alcance:70,ruido:88,cadencia:0.34,cargador:12,municion:'municion',perdigones:1,dispersion:0.75,recarga:1.1},
+  escopeta:{nombre:'Escopeta',fuego:true,dano:17,critico:26,alcance:26,ruido:130,cadencia:0.95,cargador:6,municion:'cartuchos',perdigones:6,dispersion:2.1,recarga:1.9},
+  rifle:{nombre:'Rifle de caza',fuego:true,dano:88,critico:150,alcance:130,ruido:115,cadencia:1.05,cargador:5,municion:'balasRifle',perdigones:1,dispersion:0.42,recarga:1.7},
+  bate:{nombre:'Bate con clavos',fuego:false,dano:46,alcance:2.7,ruido:12,cadencia:0.5},
+  machete:{nombre:'Machete',fuego:false,dano:62,alcance:2.9,ruido:10,cadencia:0.42}
+};
+const ORDEN_ARMAS=['pistola','escopeta','rifle','bate','machete'];
+const armasPoseidas=new Set(['pistola','bate']);
+const cargadores={pistola:12,escopeta:0,rifle:0};
+const esArmaFuego=a=>!!(ARMAS[a]&&ARMAS[a].fuego);
 let mochilaNivel=0;
 const CAPACIDADES=[26,40,58,80];
 const NOMBRES_MOCHILA=['Bolsillos','Mochila pequeña','Mochila de senderismo','Mochila militar'];
@@ -1505,7 +1528,22 @@ pistolaVisual.add(caja(new THREE.MeshStandardMaterial({color:0x2a2c30,roughness:
 const bateVisual=new THREE.Mesh(new THREE.CylinderGeometry(0.035,0.055,0.85,10),
   new THREE.MeshStandardMaterial({color:0xa9763f,roughness:.85}));
 bateVisual.rotation.x=Math.PI/2.4;bateVisual.visible=false;
-armaVisual.add(pistolaVisual,bateVisual);
+const escopetaVisual=new THREE.Group();
+escopetaVisual.add(caja(new THREE.MeshStandardMaterial({color:0x2a2c30,roughness:.45,metalness:.65}),0.09,0.11,0.95,0,0.02,0.18));
+escopetaVisual.add(caja(new THREE.MeshStandardMaterial({color:0x7a4a28,roughness:.85}),0.1,0.14,0.42,0,-0.05,-0.32));
+escopetaVisual.visible=false;
+const rifleVisual=new THREE.Group();
+rifleVisual.add(caja(new THREE.MeshStandardMaterial({color:0x33363c,roughness:.4,metalness:.7}),0.07,0.09,1.25,0,0.03,0.3));
+rifleVisual.add(caja(new THREE.MeshStandardMaterial({color:0x5a3a22,roughness:.85}),0.09,0.16,0.55,0,-0.06,-0.38));
+rifleVisual.add(caja(new THREE.MeshStandardMaterial({color:0x14161a,roughness:.35,metalness:.6}),0.06,0.09,0.3,0,0.14,0.05)); // mira
+rifleVisual.visible=false;
+const macheteVisual=new THREE.Group();
+const hojaMachete=caja(new THREE.MeshStandardMaterial({color:0xc8ccd2,roughness:.28,metalness:.85}),0.035,0.11,0.62,0,0.05,0.34);
+macheteVisual.add(hojaMachete);
+macheteVisual.add(caja(new THREE.MeshStandardMaterial({color:0x3a2c20,roughness:.9}),0.06,0.09,0.24,0,-0.02,-0.08));
+macheteVisual.rotation.x=0.5;macheteVisual.visible=false;
+armaVisual.add(pistolaVisual,bateVisual,escopetaVisual,rifleVisual,macheteVisual);
+const VISUALES_ARMA={pistola:pistolaVisual,bate:bateVisual,escopeta:escopetaVisual,rifle:rifleVisual,machete:macheteVisual};
 armaVisual.position.set(0.24,1.36,0.52);
 grupoJugador.add(armaVisual);
 
@@ -1681,7 +1719,7 @@ let hijoRescatado=false;
 const botines=[];let contadorBotin=0;
 const COLORES_BOTIN={comida:0xe8a33d,agua:0x42a5f5,municion:0xc7a23a,botiquin:0xe5534b,
   madera:0xa9763f,metal:0x9aa0a6,tela:0xba8ac9,combustible:0xd35400,semillas:0x66bb6a,
-  mochila:0x51683a};
+  mochila:0x51683a,cartuchos:0xb3261e,balasRifle:0x8a6d2e,arma_escopeta:0xff7043,arma_rifle:0xffd54f,arma_machete:0xb0bec5};
 function crearBotin(x,z,tipo,cantidad){
   const grupo=new THREE.Group();
   const cajaBotin=caja(MAT.madera,0.72,0.5,0.72,0,0.25,0);grupo.add(cajaBotin);
@@ -1699,7 +1737,7 @@ function crearBotin(x,z,tipo,cantidad){
 }
 { const rng=window.__rngMundo;
   for(const pueblo of PUEBLOS){
-    const tipos=['comida','agua','municion','botiquin','madera','metal','tela','combustible','semillas'];
+    const tipos=['comida','agua','municion','botiquin','madera','metal','tela','combustible','semillas','cartuchos','balasRifle'];
     for(let i=0;i<26;i++){
       const a=rng()*Math.PI*2,r=6+rng()*(pueblo.radio-6);
       const tipo=tipos[Math.floor(rng()*tipos.length)];
@@ -1708,9 +1746,148 @@ function crearBotin(x,z,tipo,cantidad){
     }
     crearBotin(pueblo.x+(rng()*40-20),pueblo.z+(rng()*40-20),'mochila',1);
   }
+  // Armas saqueables en los pueblos (semilla fija: misma posición para todo el grupo)
+  const armasPueblo=[['arma_escopeta','cartuchos'],['arma_rifle','balasRifle'],['arma_machete','botiquin']];
+  PUEBLOS.forEach((pueblo,i)=>{
+    const [tipoArma,municionArma]=armasPueblo[i%armasPueblo.length];
+    const ax=pueblo.x+(rng()*36-18),az=pueblo.z+(rng()*36-18);
+    crearBotin(ax,az,tipoArma,1);
+    crearBotin(ax+2.2,az+1.4,municionArma,8);
+  });
   for(let i=0;i<30;i++){
     const x=-285+rng()*575,z=-245+rng()*495;
     crearBotin(x,z,['comida','agua','madera','semillas'][Math.floor(rng()*4)],1+Math.floor(rng()*3));
+  }
+}
+
+// ---------- Interiores saqueables (anexos abiertos junto a edificios clave) ----------
+// Tres paredes y techo parcial: se entra por el frente, hay muebles, botín
+// bueno y un infectado dentro. Sin interiores cerrados que rompan la cámara.
+const interiores=[];
+function crearInterior(ed){
+  const frente={x:Math.sin(ed.rotY),z:Math.cos(ed.rotY)};
+  const lado={x:Math.cos(ed.rotY),z:-Math.sin(ed.rotY)};
+  const cx=ed.x+lado.x*(ed.ancho/2+6.2)+frente.x*1.5;
+  const cz=ed.z+lado.z*(ed.ancho/2+6.2)+frente.z*1.5;
+  const g=new THREE.Group();
+  const W=9,D=8,H=3.4;
+  const matPared=ed.tipo==='hospital'||ed.tipo==='farmacia'?MAT.blanco:MAT.estuco;
+  g.add(caja(matPared,W,H,0.35,0,H/2,-D/2));                 // pared trasera
+  g.add(caja(matPared,0.35,H,D,-W/2,H/2,0));                 // laterales
+  g.add(caja(matPared,0.35,H,D,W/2,H/2,0));
+  g.add(caja(MAT.hormigon,W+0.4,0.18,D+0.4,0,0.09,0));       // suelo
+  const techo=caja(MAT.tejado,W+0.8,0.22,D*0.62,0,H+0.1,-D*0.18); // techo parcial
+  techo.rotation.x=0.1;g.add(techo);
+  g.add(caja(MAT.madera,W,0.3,0.3,0,H-0.15,D/2));            // viga de la entrada
+  const rotulosInt={supermercado:'ALMACÉN',farmacia:'REBOTICA',bar:'COCINA DEL BAR',hospital:'URGENCIAS'};
+  const r=rotulo(rotulosInt[ed.tipo]||'INTERIOR','#f2ead8','#3a4a34');
+  r.scale.setScalar(0.72);r.position.set(0,H+0.55,D/2+0.1);g.add(r);
+  const coloresProd=[0xe85a4a,0xf2c14e,0x5aa65a,0x4a7ab5,0xe8e2d4,0xd96a3a];
+  const estanteria=(ex,ez,rot)=>{
+    const e=new THREE.Group();
+    const matEst=new THREE.MeshStandardMaterial({color:0x8a8f96,roughness:.6,metalness:.4});
+    e.add(caja(matEst,2.6,2.2,0.4,0,1.1,0));
+    for(let fila=0;fila<3;fila++)for(let prod=0;prod<6;prod++)
+      e.add(caja(new THREE.MeshStandardMaterial({color:coloresProd[(fila*3+prod)%6],roughness:.8}),
+        0.32,0.44,0.32,-1.05+prod*0.42,0.55+fila*0.66,0.3));
+    e.position.set(ex,0,ez);e.rotation.y=rot;g.add(e);
+  };
+  if(ed.tipo==='hospital'){
+    for(let i=0;i<3;i++){ // camas de urgencias
+      const bx=-2.8+i*2.8;
+      g.add(caja(MAT.metal,1.1,0.5,2.3,bx,0.45,-1.6));
+      g.add(caja(new THREE.MeshStandardMaterial({color:0xe8e2d4,roughness:.95}),1.0,0.22,2.2,bx,0.8,-1.6));
+      g.add(caja(new THREE.MeshStandardMaterial({color:0x7fb3c8,roughness:.95}),1.0,0.16,1.3,bx,0.92,-1.2));
+    }
+    estanteria(3.4,1.8,-Math.PI/2);
+  }else if(ed.tipo==='bar'){
+    for(let i=0;i<3;i++){ // mesas con sillas
+      const tx=-2.7+i*2.7;
+      const mesa=new THREE.Mesh(new THREE.CylinderGeometry(0.75,0.75,0.09,14),MAT.madera);
+      mesa.position.set(tx,0.78,-0.8);mesa.castShadow=true;g.add(mesa);
+      g.add(caja(MAT.metal,0.12,0.78,0.12,tx,0.39,-0.8));
+      g.add(caja(MAT.madera,0.45,0.5,0.45,tx-1.05,0.45,-0.8));
+      g.add(caja(MAT.madera,0.45,0.5,0.45,tx+1.05,0.45,-0.8));
+    }
+    g.add(caja(MAT.madera,6.4,1.05,0.8,0,0.53,-3.1)); // barra
+    estanteria(-3.6,2.0,Math.PI/2);
+  }else{ // supermercado / farmacia: pasillos de estanterías
+    estanteria(-2.4,-2.2,0);estanteria(1.2,-2.2,0);
+    estanteria(-3.7,0.6,Math.PI/2);estanteria(3.7,0.6,-Math.PI/2);
+    g.add(caja(MAT.madera,3.2,0.95,0.8,0.6,0.48,2.6)); // mostrador
+  }
+  const luz=new THREE.PointLight(0xffd9a0,14,13,1.9);
+  luz.position.set(0,2.9,0);g.add(luz);
+  g.position.set(cx,alturaTerreno(cx,cz),cz);
+  g.rotation.y=ed.rotY;
+  escena.add(g);
+  // Colisionadores de paredes dejando la entrada libre
+  const aMundo=(lx,lz)=>({x:cx+lado.x*lx+frente.x*lz,z:cz+lado.z*lx+frente.z*lz});
+  for(let i=-4;i<=4;i++){const w=aMundo(i,-D/2);colisionadores.push({x:w.x,z:w.z,r:0.75});}
+  for(let i=-3;i<=3;i++){
+    const a=aMundo(-W/2,i),b=aMundo(W/2,i);
+    colisionadores.push({x:a.x,z:a.z,r:0.75},{x:b.x,z:b.z,r:0.75});
+  }
+  // Botín bueno dentro + un infectado guardándolo
+  const botinInt={supermercado:[['comida',4],['agua',3],['cartuchos',6]],
+    farmacia:[['botiquin',3],['tela',3],['agua',2]],
+    bar:[['comida',3],['agua',3],['municion',12]],
+    hospital:[['botiquin',4],['balasRifle',6],['tela',2]]}[ed.tipo]||[['comida',3]];
+  botinInt.forEach(([tipo,cantidad],i)=>{
+    const pos=aMundo(-2.4+i*2.4,-2.6+(i%2)*1.6);
+    crearBotin(pos.x,pos.z,tipo,cantidad);
+  });
+  const posZombi=aMundo(1.8,-1.4);
+  crearZombi(ed.tipo==='hospital'?'policia':'tendero',posZombi.x,posZombi.z);
+  interiores.push({x:cx,z:cz,tipo:ed.tipo,grupo:g,rotY:ed.rotY});
+}
+{
+  const tiposInterior=['supermercado','farmacia','bar','hospital'];
+  const hechos=new Set();let total=0;
+  for(const ed of edificiosColocados){
+    if(!tiposInterior.includes(ed.tipo)||total>=10)continue;
+    // Uno por tipo y pueblo (aprox. por cercanía a un pueblo)
+    const pueblo=PUEBLOS.findIndex(p=>Math.hypot(ed.x-p.x,ed.z-p.z)<p.radio*1.3);
+    const clave=ed.tipo+'-'+pueblo;
+    if(hechos.has(clave))continue;
+    hechos.add(clave);total++;
+    crearInterior(ed);
+  }
+}
+
+// ---------- Misiones encadenadas con recompensa ----------
+const MISIONES=[
+  {id:'saquear',texto:'Saquea 5 botines en los pueblos',meta:5,recompensa:{comida:2,agua:2},premio:'+2 comida, +2 agua'},
+  {id:'reclutar',texto:'Recluta a un superviviente (E / F junto a él)',meta:1,recompensa:{botiquin:1},premio:'+1 botiquín'},
+  {id:'asentamiento',texto:'Crea tu asentamiento (20 madera, tecla B)',meta:1,recompensa:{madera:12,semillas:3},premio:'+12 madera, +3 semillas'},
+  {id:'combustible',texto:'Consigue 3 de combustible para el coche',meta:3,recompensa:{municion:18},premio:'+18 balas'},
+  {id:'limpiar',texto:'Elimina 8 infectados para limpiar la zona',meta:8,recompensa:{cartuchos:8,balasRifle:6},premio:'+8 cartuchos, +6 balas de rifle'},
+  {id:'mejorar',texto:'Mejora el asentamiento: huerto (T) o muros (V)',meta:1,recompensa:{comida:4,botiquin:2},premio:'+4 comida, +2 botiquines'}
+];
+const misiones={indice:0,saqueados:0,reclutados:0,eliminados:0};
+function progresoMision(){
+  const m=MISIONES[misiones.indice];if(!m)return null;
+  const valor=m.id==='saquear'?misiones.saqueados
+    :m.id==='reclutar'?misiones.reclutados
+    :m.id==='asentamiento'?(asentamiento?1:0)
+    :m.id==='combustible'?Math.min(inventario.combustible,3)
+    :m.id==='limpiar'?misiones.eliminados
+    :m.id==='mejorar'?((asentamiento&&(asentamiento.huertos.length>0||asentamiento.muros>0))?1:0):0;
+  return {mision:m,valor:Math.min(valor,m.meta)};
+}
+function actualizarMisiones(){
+  if(modoRed==='invitado')return; // el anfitrión lleva la cadena y la difunde
+  const p=progresoMision();if(!p)return;
+  if(p.valor>=p.mision.meta){
+    for(const [clave,cantidad] of Object.entries(p.mision.recompensa))
+      inventario[clave]=(inventario[clave]||0)+cantidad;
+    aviso(`✔ Misión cumplida: ${p.mision.texto} — Recompensa ${p.mision.premio}`,5.5);
+    sonido('logro');
+    if(modoRed==='anfitrion')difundir({tipo:'aviso',texto:`✔ Misión del grupo cumplida — recompensa para el anfitrión ${p.mision.premio}`});
+    misiones.indice++;
+    const siguiente=MISIONES[misiones.indice];
+    if(siguiente)setTimeout(()=>aviso('Nueva misión: '+siguiente.texto,5),2600);
+    else setTimeout(()=>aviso('Habéis completado todas las misiones. El valle es vuestro hogar.',6),2600);
   }
 }
 
@@ -2154,8 +2331,8 @@ addEventListener('keydown',e=>{
   if(e.code===T.silencio){silencioTotal=!silencioTotal;if(musica){musica.gananciaTension.gain.value=0;musica.gananciaLluvia.gain.value=0;}aplicarVolumen();aviso(silencioTotal?'Sonido silenciado':'Sonido activado',2.5);}
   if(e.code===T.diario)alternarPanel('diario');
   if(panelAbierto)return;
-  if(e.code==='Digit1')cambiarArma('pistola');
-  if(e.code==='Digit2')cambiarArma('bate');
+  const teclaArma={Digit1:'pistola',Digit2:'escopeta',Digit3:'rifle',Digit4:'bate',Digit5:'machete'}[e.code];
+  if(teclaArma)cambiarArma(teclaArma);
   if(e.code===T.interactuar||e.code==='KeyF'||e.code==='KeyE'){
     if(interaccionActual)interactuar();
     else if(e.code==='KeyE')comer();
@@ -2185,9 +2362,13 @@ addEventListener('mousemove',e=>{
 addEventListener('mousedown',e=>{
   if(!jugando||panelAbierto||document.pointerLockElement!==canvas)return;
   if(e.button===0)atacar();
-  if(e.button===2&&jugador.arma!=='bate'){cambiarArma('bate');atacar();}
+  if(e.button===2&&esArmaFuego(jugador.arma)){cambiarArma(armasPoseidas.has('machete')?'machete':'bate');atacar();}
 });
 addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('wheel',e=>{
+  if(!jugando||panelAbierto||enPausa)return;
+  ciclarArma(e.deltaY>0?1:-1);
+},{passive:true});
 
 // ---------- HUD ----------
 const $=id=>document.getElementById(id);
@@ -2209,11 +2390,27 @@ function actualizarHUD(horaDecimal,dia){
   $('bHambre').style.width=limitar(jugador.hambre,0,100)+'%';
   $('bSed').style.width=limitar(jugador.sed,0,100)+'%';
   $('bEnergia').style.width=limitar(jugador.energia,0,100)+'%';
-  $('armaNombre').textContent=jugador.arma==='pistola'?'Pistola':'Bate con clavos';
-  $('municion').innerHTML=jugador.arma==='pistola'
-    ?`${cargador} <small>/ ${inventario.municion} balas · R recargar</small>`:'∞ <small>golpes</small>';
-  $('r1').classList.toggle('activa',jugador.arma==='pistola');
-  $('r2').classList.toggle('activa',jugador.arma==='bate');
+  const defArma=ARMAS[jugador.arma];
+  $('armaNombre').textContent=defArma.nombre;
+  $('municion').innerHTML=defArma.fuego
+    ?`${cargadores[jugador.arma]} <small>/ ${inventario[defArma.municion]} de reserva · R recargar</small>`
+    :'∞ <small>golpes</small>';
+  $('ranuras').innerHTML=ORDEN_ARMAS.map((a,i)=>armasPoseidas.has(a)
+    ?`<b class="${jugador.arma===a?'activa':''}">${i+1} ${ARMAS[a].nombre.split(' ')[0]}</b>`:'').join('');
+  // Misión actual bajo el objetivo
+  const pm=progresoMision();
+  $('mision').textContent=pm?`◆ Misión: ${pm.mision.texto} (${pm.valor}/${pm.mision.meta})`:'◆ Misiones completadas';
+  // Vida del equipo en cooperativo
+  const equipoEl=$('equipo');
+  if(modoRed==='solo'){equipoEl.style.display='none';}
+  else{
+    equipoEl.style.display='block';
+    const filas=[{nombre:miNombre+' (tú)',vida:jugador.vida,caido:jugador.caido},
+      ...[...jugadoresRemotos.values()].map(r=>({nombre:r.nombre,vida:r.vida??100,caido:r.caido}))];
+    $('listaEquipo').innerHTML=filas.map(f=>
+      `<div class="companero${f.caido?' caido':''}">${f.caido?'✚ ':''}${f.nombre}${f.caido?' — ¡CAÍDO!':''}
+       <div class="fondo"><div class="relleno" style="width:${limitar(f.vida,0,100)}%"></div></div></div>`).join('');
+  }
   const hh=Math.floor(horaDecimal),mm=Math.floor((horaDecimal-hh)*60);
   $('hora').textContent=String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0');
   $('dia').textContent='Día '+dia;
@@ -2245,6 +2442,10 @@ function alternarPanel(nombre){
        <p>Supervivientes en el asentamiento: <b>${enBase}</b> ·
        ${asentamiento?`Asentamiento nivel ${asentamiento.nivel}, muros ${asentamiento.muros}, huertos ${asentamiento.huertos.length}.`
                      :'Aún no tengo asentamiento. Necesito 20 de madera y pulsar B donde quiera.'}</p>
+       <p><b>Misiones:</b><br>${MISIONES.map((m,i)=>{
+         const pm=progresoMision();
+         const marca=i<misiones.indice?'✔':(pm&&i===misiones.indice?`▶ (${pm.valor}/${m.meta})`:'·');
+         return `${marca} ${m.texto} — recompensa ${m.premio}`;}).join('<br>')}</p>
        <p>Los pueblos lejanos guardan mejor botín y peores infectados. Disparar atrae a todos los que oyen el tiro. De noche son más rápidos.</p>`;
   }
   $(nombre).style.display='block';
@@ -2252,9 +2453,15 @@ function alternarPanel(nombre){
 
 // ---------- Acciones del jugador ----------
 function cambiarArma(arma){
+  if(!ARMAS[arma])return;
+  if(!armasPoseidas.has(arma)){aviso(`Aún no tienes ${ARMAS[arma].nombre.toLowerCase()}: saquea los pueblos.`);return;}
   jugador.arma=arma;
-  pistolaVisual.visible=arma==='pistola';
-  bateVisual.visible=arma==='bate';
+  for(const [clave,visual] of Object.entries(VISUALES_ARMA))visual.visible=clave===arma;
+}
+function ciclarArma(direccion){
+  const poseidas=ORDEN_ARMAS.filter(a=>armasPoseidas.has(a));
+  const i=poseidas.indexOf(jugador.arma);
+  cambiarArma(poseidas[(i+direccion+poseidas.length)%poseidas.length]);
 }
 const trazadoras=[];
 function trazadora(desde,hasta,color=0xffd98a){
@@ -2268,52 +2475,68 @@ function direccionCamara(){
   return {x:-Math.sin(camYaw),z:-Math.cos(camYaw)};
 }
 function atacar(){
+  if(jugador.caido||jugador.muerto)return;
   const ahora=performance.now()/1000;
-  if(jugador.arma==='pistola'){
-    if(ahora-jugador.ultimoDisparo<0.34)return;
+  const def=ARMAS[jugador.arma];
+  if(ahora-jugador.ultimoDisparo<def.cadencia)return;
+  if(def.fuego){
     if(ahora<recargandoHasta)return;
-    if(cargador<=0){aviso(inventario.municion>0?'Cargador vacío: pulsa R para recargar.':'Sin munición. Pulsa 2 para el bate o X para craftear.');sonido('golpe');return;}
-    jugador.ultimoDisparo=ahora;cargador--;
+    if(cargadores[jugador.arma]<=0){
+      aviso(inventario[def.municion]>0
+        ?`Cargador vacío: pulsa R para recargar la ${def.nombre.toLowerCase()}.`
+        :`Sin ${RECURSOS[def.municion].nombre.toLowerCase()}. Cambia de arma con 1-5 o la rueda.`);
+      sonido('golpe');return;
+    }
+    jugador.ultimoDisparo=ahora;cargadores[jugador.arma]--;
     jugador.ataque=1;sonido('disparo');
-    retroceso=1;destelloBocacha();   // game feel: retroceso y luz de bocacha
+    retroceso=jugador.arma==='escopeta'?1.7:jugador.arma==='rifle'?1.3:1;
+    destelloBocacha();
     const dir=direccionCamara();
     const origen=new THREE.Vector3(jugador.x,alturaTerreno(jugador.x,jugador.z)+1.45,jugador.z);
     estallar(origen.x+dir.x*0.7,origen.y,origen.z+dir.z*0.7,0xffc46b,7,2.2,0);
-    // El ruido atrae a los infectados cercanos (en cooperativo lo aplica el anfitrión)
     for(const zombi of modoRed==='invitado'?[]:zombis){
-      if(distancia2D(zombi,jugador)<88){
+      if(distancia2D(zombi,jugador)<def.ruido){
         zombi.objetivoRuido={x:jugador.x,z:jugador.z};zombi.estado='alerta';
       }
     }
-    // Impacto: zombi más cercano dentro del cono de mira
-    let mejor=null,mejorDist=70;
-    for(const zombi of zombis){
-      const dx=zombi.x-jugador.x,dz=zombi.z-jugador.z;
-      const dist=Math.hypot(dx,dz);if(dist>mejorDist||dist<0.1)continue;
-      const perpendicular=Math.abs(dx*dir.z-dz*dir.x);
-      const avance=dx*dir.x+dz*dir.z;
-      if(avance>0&&perpendicular<0.75){mejor=zombi;mejorDist=dist;}
-    }
-    const destino=mejor
-      ?new THREE.Vector3(mejor.x,alturaTerreno(mejor.x,mejor.z)+1.25*mejor.def.escala,mejor.z)
-      :new THREE.Vector3(jugador.x+dir.x*55,origen.y-1.2,jugador.z+dir.z*55);
-    trazadora(origen,destino);
     if(modoRed==='invitado'){
-      // El anfitrión calcula impacto y ruido con mi posición y dirección
-      enviarAlAnfitrion({tipo:'disparo',x:jugador.x,z:jugador.z,dirX:dir.x,dirZ:dir.z});
-    }else if(mejor)danarZombi(mejor,Math.random()<0.18?95:38);
+      enviarAlAnfitrion({tipo:'disparo',arma:jugador.arma,x:jugador.x,z:jugador.z,dirX:dir.x,dirZ:dir.z});
+      trazadora(origen,new THREE.Vector3(jugador.x+dir.x*def.alcance*0.7,origen.y-1,jugador.z+dir.z*def.alcance*0.7));
+      return;
+    }
+    // Perdigones de escopeta: varios impactos con dispersión; rifle/pistola: uno preciso
+    for(let perdigon=0;perdigon<def.perdigones;perdigon++){
+      const dispersion=def.perdigones>1?(Math.random()-0.5)*0.16:0;
+      const cos=Math.cos(dispersion),sen=Math.sin(dispersion);
+      const d={x:dir.x*cos-dir.z*sen,z:dir.x*sen+dir.z*cos};
+      let mejor=null,mejorDist=def.alcance;
+      for(const zombi of zombis){
+        const dx=zombi.x-jugador.x,dz=zombi.z-jugador.z;
+        const dist=Math.hypot(dx,dz);if(dist>mejorDist||dist<0.1)continue;
+        const perpendicular=Math.abs(dx*d.z-dz*d.x);
+        const avance=dx*d.x+dz*d.z;
+        if(avance>0&&perpendicular<def.dispersion){mejor=zombi;mejorDist=dist;}
+      }
+      const destino=mejor
+        ?new THREE.Vector3(mejor.x,alturaTerreno(mejor.x,mejor.z)+1.25*mejor.def.escala,mejor.z)
+        :new THREE.Vector3(jugador.x+d.x*def.alcance*0.8,origen.y-1.2,jugador.z+d.z*def.alcance*0.8);
+      trazadora(origen,destino);
+      if(mejor){
+        const caida=def.perdigones>1?limitar(1-mejorDist/def.alcance,0.25,1):1;
+        danarZombi(mejor,(Math.random()<0.18?def.critico:def.dano)*caida);
+      }
+    }
   }else{
-    if(ahora-jugador.ultimoDisparo<0.5)return;
     jugador.ultimoDisparo=ahora;jugador.ataque=1;sonido('golpe');
     const dir=direccionCamara();
     if(modoRed==='invitado')
-      enviarAlAnfitrion({tipo:'golpe',x:jugador.x,z:jugador.z,dirX:dir.x,dirZ:dir.z});
+      enviarAlAnfitrion({tipo:'golpe',arma:jugador.arma,x:jugador.x,z:jugador.z,dirX:dir.x,dirZ:dir.z});
     for(const zombi of modoRed==='invitado'?[]:[...zombis]){
       const dx=zombi.x-jugador.x,dz=zombi.z-jugador.z;
       const dist=Math.hypot(dx,dz);
-      if(dist<2.7&&(dx*dir.x+dz*dir.z)/Math.max(dist,0.01)>0.35){
-        danarZombi(zombi,46);
-        zombi.x+=dir.x*1.6;zombi.z+=dir.z*1.6;   // empuje
+      if(dist<def.alcance&&(dx*dir.x+dz*dir.z)/Math.max(dist,0.01)>0.35){
+        danarZombi(zombi,def.dano);
+        zombi.x+=dir.x*1.6;zombi.z+=dir.z*1.6;
       }
     }
   }
@@ -2330,17 +2553,27 @@ function danarZombi(zombi,dano){
     if(Math.random()<0.45){
       crearBotin(zombi.x,zombi.z,['municion','comida','tela','botiquin'][entero(0,3)],entero(1,5));
     }
+    misiones.eliminados++;
     if(zombi.tipo==='jefe')aviso('Has acabado con el jefe de Ciudad Muerta.',5);
   }
 }
 function danarJugador(dano){
-  if(jugador.muerto)return;
+  if(jugador.muerto||jugador.caido)return;
   jugador.vida-=dano; sacudida=Math.min(sacudida+0.55,1);
   $('dano').style.opacity=1;
   setTimeout(()=>{$('dano').style.opacity=0;},180);
   sonido('golpe');
   if(jugador.vida<=0){
-    jugador.muerto=true;jugador.vida=0;
+    jugador.vida=0;
+    if(modoRed!=='solo'){
+      // En cooperativo no mueres al instante: caes y un compañero puede reanimarte
+      jugador.caido=true;
+      jugador.caidoHasta=performance.now()/1000+45;
+      aviso('¡Has caído! Un compañero puede reanimarte con E / F junto a ti (45 s).',6);
+      sonido('zombi');
+      return;
+    }
+    jugador.muerto=true;
     aviso('Has caído… despiertas junto al avión estrellado.',5);
     setTimeout(()=>{
       jugador.x=SPAWN.x;jugador.z=SPAWN.z;jugador.vida=65;
@@ -2348,6 +2581,10 @@ function danarJugador(dano){
       jugador.muerto=false;
     },2600);
   }
+}
+function reanimarLocal(){
+  jugador.caido=false;jugador.vida=45;jugador.muerto=false;
+  aviso('¡Reanimado! A seguir, con cuidado.',4);sonido('logro');
 }
 function usarBotiquin(){
   if(inventario.botiquin<=0){aviso('No tienes botiquines.');return;}
@@ -2364,13 +2601,19 @@ function beber(){
   inventario.agua--;jugador.sed=Math.min(100,jugador.sed+42);sonido('logro');
 }
 function recargar(){
-  if(jugador.arma!=='pistola'){aviso('El bate no se recarga. Pulsa 1 para la pistola.');return;}
-  if(cargador>=TAM_CARGADOR){aviso('Cargador lleno.');return;}
-  if(inventario.municion<=0){aviso('Sin balas de reserva. Saquea munición o craftea con X.');sonido('golpe');return;}
-  const faltan=TAM_CARGADOR-cargador,metidas=Math.min(faltan,inventario.municion);
-  cargador+=metidas;inventario.municion-=metidas;
-  recargandoHasta=performance.now()/1000+1.1;
-  aviso(`Recargando… ${cargador} / ${TAM_CARGADOR}`,1.6);sonido('golpe');
+  const def=ARMAS[jugador.arma];
+  if(!def.fuego){aviso(`El ${def.nombre.toLowerCase()} no se recarga. Cambia de arma con 1-5.`);return;}
+  if(cargadores[jugador.arma]>=def.cargador){aviso('Cargador lleno.');return;}
+  if(inventario[def.municion]<=0){
+    aviso(`Sin ${RECURSOS[def.municion].nombre.toLowerCase()} de reserva. Saquea pueblos e interiores.`);
+    sonido('golpe');return;
+  }
+  const faltan=def.cargador-cargadores[jugador.arma];
+  const metidas=Math.min(faltan,inventario[def.municion]);
+  cargadores[jugador.arma]+=metidas;inventario[def.municion]-=metidas;
+  recargandoHasta=performance.now()/1000+def.recarga;
+  aviso(`Recargando ${def.nombre.toLowerCase()}… ${cargadores[jugador.arma]} / ${def.cargador}`,1.8);
+  sonido('golpe');
   setTimeout(()=>sonido('logro'),650);
 }
 function craftear(){
@@ -2428,12 +2671,21 @@ function intentarMuros(){
 let interaccionActual=null;
 function detectarInteraccion(){
   let mejor=null,mejorDist=4.2;
+  if(!jugador.caido)for(const remoto of jugadoresRemotos.values()){
+    if(!remoto.caido)continue;
+    const d=distancia2D(jugador,remoto);
+    if(d<3.6){mejor={tipo:'reanimar',remoto,texto:`Reanimar a ${remoto.nombre}`};mejorDist=d;break;}
+  }
+  if(mejor){interaccionActual=mejor;
+    $('interactuarTexto').textContent=mejor.texto;
+    $('interactuar').style.display='block';return;}
   for(const botin of botines){
     if(botin.recogido)continue;
     const d=distancia2D(jugador,botin);
     if(d<mejorDist){mejorDist=d;mejor={tipo:'botin',botin,
-      texto:botin.tipo==='mochila'?'Recoger mochila mejor':
-        `Saquear ${RECURSOS[botin.tipo].nombre.toLowerCase()} ×${botin.cantidad}`};}
+      texto:botin.tipo==='mochila'?'Recoger mochila mejor'
+        :botin.tipo.startsWith('arma_')?`Coger ${ARMAS[botin.tipo.slice(5)].nombre.toLowerCase()}`
+        :`Saquear ${RECURSOS[botin.tipo].nombre.toLowerCase()} ×${botin.cantidad}`};}
   }
   for(const s of supervivientes){
     if(s.estado!=='libre')continue;
@@ -2453,8 +2705,15 @@ function detectarInteraccion(){
     $('interactuar').style.display='block';
   }else $('interactuar').style.display='none';
 }
+let reanimando=null; // {id,nombre,hasta} canal de reanimación de 3 s cerca del caído
 function interactuar(){
-  const accion=interaccionActual;if(!accion)return;
+  const accion=interaccionActual;if(!accion||jugador.caido)return;
+  if(accion.tipo==='reanimar'){
+    reanimando={id:accion.remoto.id,nombre:accion.remoto.nombre,
+      hasta:performance.now()/1000+3};
+    aviso(`Reanimando a ${accion.remoto.nombre}… quédate cerca.`,3.2);
+    sonido('golpe');return;
+  }
   if(modoRed==='invitado'&&accion.tipo==='botin'){
     enviarAlAnfitrion({tipo:'saquear',botinId:accion.botin.id,x:jugador.x,z:jugador.z,botinTipo:accion.botin.tipo,cantidad:accion.botin.cantidad});aviso('Recogiendo…',1.2);return;
   }
@@ -2463,9 +2722,26 @@ function interactuar(){
   }
   if(accion.tipo==='botin'){
     const botin=accion.botin;
+    if(botin.tipo.startsWith('arma_')){
+      const arma=botin.tipo.slice(5);
+      botin.recogido=true;escena.remove(botin.grupo);
+      misiones.saqueados++;
+      if(armasPoseidas.has(arma)){
+        const def=ARMAS[arma];
+        if(def.fuego){inventario[def.municion]+=def.cargador;
+          aviso(`Ya tenías ${def.nombre.toLowerCase()}: +${def.cargador} de munición`,3.6);}
+        else aviso(`Ya tenías ${def.nombre.toLowerCase()}.`,3);
+      }else{
+        armasPoseidas.add(arma);
+        if(ARMAS[arma].fuego)cargadores[arma]=ARMAS[arma].cargador;
+        cambiarArma(arma);
+        aviso(`¡${ARMAS[arma].nombre} conseguida! Tecla ${ORDEN_ARMAS.indexOf(arma)+1} o rueda del ratón.`,5);
+      }
+      sonido('logro');return;
+    }
     if(botin.tipo==='mochila'){
       if(mochilaNivel>=3){aviso('Ya llevas la mejor mochila.');return;}
-      mochilaNivel++;botin.recogido=true;escena.remove(botin.grupo);
+      mochilaNivel++;botin.recogido=true;escena.remove(botin.grupo);misiones.saqueados++;
       aviso(`${NOMBRES_MOCHILA[mochilaNivel]} equipada: ${CAPACIDADES[mochilaNivel]} kg de capacidad`,4.5);
       sonido('logro');return;
     }
@@ -2474,11 +2750,11 @@ function interactuar(){
       aviso('Mochila llena. Busca una mejor o suelta peso crafteando.');return;
     }
     inventario[botin.tipo]+=botin.cantidad;
-    botin.recogido=true;escena.remove(botin.grupo);
+    botin.recogido=true;escena.remove(botin.grupo);misiones.saqueados++;
     aviso(`+${botin.cantidad} ${RECURSOS[botin.tipo].nombre.toLowerCase()}`,1.8);
     sonido('logro');
   }else if(accion.tipo==='superviviente'){
-    const s=accion.superviviente;s.estado='siguiendo';
+    const s=accion.superviviente;s.estado='siguiendo';misiones.reclutados++;
     aviso(`${s.nombre} se une a ti. Llévalo a tu asentamiento.`,4);
     sonido('logro');
   }else if(accion.tipo==='talar'){
@@ -2554,6 +2830,14 @@ function moverConColisiones(entidad,dx,dz){
   }
 }
 function actualizarJugador(dt,tiempo){
+  if(jugador.caido){
+    jugador.velocidad=0;
+    grupoJugador.position.set(jugador.x,jugador.y+0.25,jugador.z);
+    grupoJugador.rotation.x=-Math.PI/2.15;
+    detectarInteraccion();
+    return;
+  }
+  grupoJugador.rotation.x=0;
   const dir=direccionCamara();
   const derecha={x:-dir.z,z:dir.x};
   let mx=0,mz=0;
@@ -2577,7 +2861,7 @@ function actualizarJugador(dt,tiempo){
   if(jugador.y<suelo){jugador.y=suelo;jugador.vy=0;}
   grupoJugador.position.set(jugador.x,jugador.y,jugador.z);
   // Al apuntar con la pistola, el cuerpo mira hacia la cámara
-  const anguloObjetivo=jugador.arma==='pistola'&&document.pointerLockElement===canvas
+  const anguloObjetivo=esArmaFuego(jugador.arma)&&document.pointerLockElement===canvas
     ?Math.atan2(dir.x,dir.z):jugador.angulo;
   let diferencia=anguloObjetivo-grupoJugador.rotation.y;
   while(diferencia>Math.PI)diferencia-=Math.PI*2;
@@ -2587,13 +2871,13 @@ function actualizarJugador(dt,tiempo){
   const entidad=window.__entidadJugador;
   if(entidad&&entidad.glb){
     let anim='idle';
-    if(jugador.ataque>0.55)anim=jugador.arma==='pistola'?'holding-right-shoot':'attack-melee-right';
+    if(jugador.ataque>0.55)anim=esArmaFuego(jugador.arma)?'holding-right-shoot':'attack-melee-right';
     else if(jugador.velocidad>5.4)anim='sprint';
     else if(jugador.velocidad>0.6)anim='walk';
-    else if(jugador.arma==='pistola')anim='holding-right';
+    else if(esArmaFuego(jugador.arma))anim='holding-right';
     reproducir(entidad,anim,jugador.velocidad>5.4?1.15:1);
-    if(entidad.armaPistola)entidad.armaPistola.visible=jugador.arma==='pistola';
-    if(entidad.armaBate)entidad.armaBate.visible=jugador.arma!=='pistola';
+    if(entidad.armaPistola)entidad.armaPistola.visible=esArmaFuego(jugador.arma);
+    if(entidad.armaBate)entidad.armaBate.visible=!esArmaFuego(jugador.arma);
   }else{
     animarHumanoide(visualJugador,jugador.velocidad,tiempo,jugador.ataque,jugador.arma);
   }
@@ -2613,16 +2897,19 @@ function actualizarZombis(dt,tiempo,esNoche){
   }
   for(const zombi of zombis){
     // Objetivo: el jugador más cercano, sea el local o un invitado cooperativo
-    let presa=jugador,distJugador=distancia2D(zombi,jugador);
+    let presa=jugador.caido?null:jugador;
+    let distJugador=presa?distancia2D(zombi,jugador):1e9;
     for(const remoto of jugadoresRemotos.values()){
+      if(remoto.caido)continue;
       const d=distancia2D(zombi,remoto);
       if(d<distJugador){distJugador=d;presa=remoto;}
     }
+    if(!presa){distJugador=1e9;}
     const rangoVision=esNoche?46:34;
     if(jugando&&distJugador<rangoVision)zombi.estado='persiguiendo';
     else if(zombi.estado==='persiguiendo'&&distJugador>rangoVision*2.1)zombi.estado='vagando';
     let objetivo=null,velocidad=zombi.def.velocidad*(esNoche?1.28:1);
-    if(zombi.estado==='persiguiendo'&&jugando)objetivo=presa;
+    if(zombi.estado==='persiguiendo'&&jugando&&presa)objetivo=presa;
     else if(zombi.estado==='alerta'&&zombi.objetivoRuido){
       objetivo=zombi.objetivoRuido;velocidad*=1.35;
       if(distancia2D(zombi,objetivo)<2.5){zombi.estado='vagando';zombi.objetivoRuido=null;objetivo=null;}
@@ -3129,8 +3416,12 @@ function dibujarMapa(){
     g.beginPath();g.arc(px(asentamiento.x),pz(asentamiento.z),4.5,0,7);g.fill();
   }
   for(const remoto of jugadoresRemotos.values()){
-    g.fillStyle='#7fd4ff';g.beginPath();g.arc(px(remoto.x),pz(remoto.z),4,0,7);g.fill();
-    g.fillText(remoto.nombre,px(remoto.x)+7,pz(remoto.z));
+    g.fillStyle=remoto.caido?'#ff5252':'#7fd4ff';
+    g.beginPath();g.arc(px(remoto.x),pz(remoto.z),remoto.caido?6:4.5,0,7);g.fill();
+    g.strokeStyle='#fff';g.lineWidth=1.6;g.stroke();
+    g.font=remoto.caido?'bold 13px system-ui':'12px system-ui';
+    g.fillText(remoto.nombre+(remoto.caido?' ✚ ¡CAÍDO!':` ${Math.round(remoto.vida??100)}♥`),
+      px(remoto.x)+8,pz(remoto.z));
   }
   // Tu posición con flecha de rumbo
   g.save();g.translate(px(jugador.x),pz(jugador.z));g.rotate(-camYaw+Math.PI);
@@ -3150,6 +3441,7 @@ function guardarPartida(){
       jugador:{x:jugador.x,z:jugador.z,vida:jugador.vida,hambre:jugador.hambre,
         sed:jugador.sed,energia:jugador.energia,arma:jugador.arma},
       inventario,mochilaNivel,horaDecimal,dia,hijoRescatado,
+      armasPoseidas:[...armasPoseidas],cargadores,misiones:{...misiones},
       asentamiento:asentamiento?{x:asentamiento.x,z:asentamiento.z,
         muros:asentamiento.muros,huertos:asentamiento.huertos.length}:null,
       supervivientes:supervivientes.map(s=>({x:s.x,z:s.z,estado:s.estado}))
@@ -3177,7 +3469,10 @@ function cargarPartida(){
       s.x=guardado.x;s.z=guardado.z;
       s.estado=s.esHijo?(hijoRescatado?'siguiendo':'esperando'):guardado.estado;
     });
-    cambiarArma(jugador.arma||'pistola');
+    if(datos.armasPoseidas)for(const a of datos.armasPoseidas)if(ARMAS[a])armasPoseidas.add(a);
+    if(datos.cargadores)Object.assign(cargadores,datos.cargadores);
+    if(datos.misiones)Object.assign(misiones,datos.misiones);
+    cambiarArma(armasPoseidas.has(jugador.arma)?jugador.arma:'pistola');
     return true;
   }catch(e){return false;}
 }
@@ -3400,7 +3695,7 @@ function asegurarRemoto(id,nombre){
     escena.add(grupo);
     remoto={id,x:SPAWN.x,z:SPAWN.z,rot:0,nombre:nombre||'Superviviente',
       grupo,visual,glb:null,mixer:null,acciones:{},accionActual:null,
-      velocidad:0,arma:'pistola',tx:SPAWN.x,tz:SPAWN.z,trot:0};
+      velocidad:0,arma:'pistola',vida:100,caido:false,tx:SPAWN.x,tz:SPAWN.z,trot:0};
     jugadoresRemotos.set(id,remoto);
     // Personaje en código: sin sustitución GLB.
   }
@@ -3459,7 +3754,7 @@ function procesarMensajeInvitado(id,m){
   if(m.tipo==='hola'){
     asegurarRemoto(id,m.nombre);
     aviso(`${m.nombre} se ha unido a la partida.`,4);
-    enviarAInvitado(id,{tipo:'bienvenida',horaDecimal,dia,hijoRescatado,lloviendo,
+    enviarAInvitado(id,{tipo:'bienvenida',horaDecimal,dia,hijoRescatado,lloviendo,misiones:{...misiones},
       botinesRecogidos:botines.filter(b=>b.recogido).map(b=>b.id)});
     return;
   }
@@ -3467,37 +3762,66 @@ function procesarMensajeInvitado(id,m){
   if(m.tipo==='estado'){
     remoto.tx=m.x;remoto.tz=m.z;remoto.trot=m.rot;
     remoto.velocidad=m.velocidad;remoto.arma=m.arma;
+    if(m.vida!==undefined)remoto.vida=m.vida;
+    if(m.caido!==undefined)remoto.caido=m.caido;
     if(remoto.x===SPAWN.x&&remoto.z===SPAWN.z){remoto.x=m.x;remoto.z=m.z;}
   }else if(m.tipo==='disparo'||m.tipo==='golpe'){
-    // Ruido e impacto calculados por el anfitrión
-    for(const zombi of zombis)if(Math.hypot(zombi.x-m.x,zombi.z-m.z)<(m.tipo==='disparo'?88:12)){
+    // Ruido e impacto calculados por el anfitrión, con el arma del invitado
+    const def=ARMAS[m.arma]||ARMAS.pistola;
+    for(const zombi of zombis)if(Math.hypot(zombi.x-m.x,zombi.z-m.z)<def.ruido){
       zombi.objetivoRuido={x:m.x,z:m.z};zombi.estado='alerta';
     }
-    let mejor=null,mejorDist=m.tipo==='disparo'?70:2.8;
-    for(const zombi of zombis){
-      const dx=zombi.x-m.x,dz=zombi.z-m.z,dist=Math.hypot(dx,dz);
-      if(dist>mejorDist||dist<0.1)continue;
-      const avance=dx*m.dirX+dz*m.dirZ;
-      const perpendicular=Math.abs(dx*m.dirZ-dz*m.dirX);
-      if(avance>0&&perpendicular<(m.tipo==='disparo'?0.75:1.4)){mejor=zombi;mejorDist=dist;}
+    for(let perdigon=0;perdigon<(def.perdigones||1);perdigon++){
+      let mejor=null,mejorDist=def.alcance;
+      for(const zombi of zombis){
+        const dx=zombi.x-m.x,dz=zombi.z-m.z,dist=Math.hypot(dx,dz);
+        if(dist>mejorDist||dist<0.1)continue;
+        const avance=dx*m.dirX+dz*m.dirZ;
+        const perpendicular=Math.abs(dx*m.dirZ-dz*m.dirX);
+        if(avance>0&&perpendicular<(def.fuego?def.dispersion:1.4)){mejor=zombi;mejorDist=dist;}
+      }
+      if(mejor){
+        const caida=def.perdigones>1?limitar(1-mejorDist/def.alcance,0.25,1):1;
+        danarZombi(mejor,(def.fuego?(Math.random()<0.18?def.critico:def.dano):def.dano)*caida);
+      }
     }
-    if(mejor)danarZombi(mejor,m.tipo==='disparo'?(Math.random()<0.18?95:38):46);
   }else if(m.tipo==='saquear'){
-    const botin=botines.find(b=>b.id===m.botinId);
-    if(botin&&!botin.recogido&&Math.hypot(botin.x-(m.x??remoto.x),botin.z-(m.z??remoto.z))<9){
-      botin.recogido=true;escena.remove(botin.grupo);
+    let botin=botines.find(b=>b.id===m.botinId);
+    const cerca=b=>Math.hypot(b.x-(m.x??remoto.x),b.z-(m.z??remoto.z))<9;
+    if(!botin||botin.recogido||!cerca(botin)){
+      // Interiores: la posición puede variar entre clientes; vale el mismo tipo sin recoger
+      botin=botines.find(b=>!b.recogido&&b.tipo===m.botinTipo&&cerca(b))
+        ||botines.find(b=>!b.recogido&&b.tipo===m.botinTipo);
+    }
+    if(botin&&!botin.recogido){
+      botin.recogido=true;escena.remove(botin.grupo);misiones.saqueados++;
       enviarAInvitado(id,{tipo:'botin',botinTipo:botin.tipo,cantidad:botin.cantidad});
       difundir({tipo:'botinRecogido',botinId:botin.id});
     }
   }else if(m.tipo==='reclutar'){
     const s=supervivientes[m.indice];
-    if(s&&s.estado==='libre'){s.estado='siguiendo';s.liderId=id;
+    if(s&&s.estado==='libre'){s.estado='siguiendo';s.liderId=id;misiones.reclutados++;
       difundir({tipo:'aviso',texto:`${s.nombre} se une al grupo.`});}
   }else if(m.tipo==='asentamiento'){
     if(!asentamiento){
       crearAsentamiento(m.x,m.z);
       enviarAInvitado(id,{tipo:'asentamientoOk'});
       difundir({tipo:'aviso',texto:'El grupo tiene un asentamiento.'});
+    }
+  }else if(m.tipo==='reanimar'){
+    // El anfitrión valida cercanía y reanima al objetivo (él mismo u otro invitado)
+    if(m.objetivoId===(peer?peer.id:'anfitrion')){
+      if(jugador.caido&&Math.hypot(jugador.x-remoto.x,jugador.z-remoto.z)<6){
+        reanimarLocal();
+        difundir({tipo:'aviso',texto:`${remoto.nombre} ha reanimado al anfitrión.`});
+      }
+    }else{
+      const objetivo=jugadoresRemotos.get(m.objetivoId);
+      if(objetivo&&objetivo.caido&&Math.hypot(objetivo.x-remoto.x,objetivo.z-remoto.z)<6){
+        objetivo.caido=false;objetivo.vida=45;
+        enviarAInvitado(m.objetivoId,{tipo:'reanimado'});
+        difundir({tipo:'aviso',texto:`${remoto.nombre} ha reanimado a ${objetivo.nombre}.`});
+      }
     }
   }else if(m.tipo==='trampa'){
     crearTrampa(m.x,m.z);
@@ -3516,12 +3840,14 @@ function procesarMensajeAnfitrion(m){
   if(!m||!m.tipo)return;
   if(m.tipo==='bienvenida'){
     horaDecimal=m.horaDecimal;dia=m.dia;hijoRescatado=m.hijoRescatado;lloviendo=m.lloviendo;
+    if(m.misiones)Object.assign(misiones,m.misiones);
     for(const idBotin of m.botinesRecogidos||[]){
       const botin=botines.find(b=>b.id===idBotin);
       if(botin&&!botin.recogido){botin.recogido=true;escena.remove(botin.grupo);}
     }
   }else if(m.tipo==='instantanea'){
     horaDecimal=m.horaDecimal;dia=m.dia;
+    if(m.misiones)Object.assign(misiones,m.misiones);
     if(m.hijoRescatado&&!hijoRescatado){
       hijoRescatado=true;objetivo('Protege a tu hijo y haz crecer el asentamiento');
       aviso('¡Habéis encontrado a tu hijo!',5);
@@ -3559,11 +3885,24 @@ function procesarMensajeAnfitrion(m){
       const remoto=asegurarRemoto(j.id,j.nombre);
       remoto.tx=j.x;remoto.tz=j.z;remoto.trot=j.rot;
       remoto.velocidad=j.velocidad;remoto.arma=j.arma;
+      if(j.vida!==undefined)remoto.vida=j.vida;
+      if(j.caido!==undefined)remoto.caido=j.caido;
     }
     for(const id of [...jugadoresRemotos.keys()])
       if(!idsJugadores.has(id))quitarRemoto(id);
   }else if(m.tipo==='botin'){
-    if(m.botinTipo==='mochila'){
+    if(m.botinTipo.startsWith('arma_')){
+      const arma=m.botinTipo.slice(5);
+      if(!armasPoseidas.has(arma)){
+        armasPoseidas.add(arma);
+        if(ARMAS[arma].fuego)cargadores[arma]=ARMAS[arma].cargador;
+        cambiarArma(arma);
+        aviso(`¡${ARMAS[arma].nombre} conseguida! Tecla ${ORDEN_ARMAS.indexOf(arma)+1} o rueda del ratón.`,5);
+      }else if(ARMAS[arma].fuego){
+        inventario[ARMAS[arma].municion]+=ARMAS[arma].cargador;
+        aviso(`Munición extra para la ${ARMAS[arma].nombre.toLowerCase()}.`,3.4);
+      }
+    }else if(m.botinTipo==='mochila'){
       if(mochilaNivel<3){mochilaNivel++;
         aviso(`${NOMBRES_MOCHILA[mochilaNivel]} equipada: ${CAPACIDADES[mochilaNivel]} kg`,4.5);}
     }else{
@@ -3576,6 +3915,8 @@ function procesarMensajeAnfitrion(m){
     if(botin&&!botin.recogido){botin.recogido=true;escena.remove(botin.grupo);}
   }else if(m.tipo==='dano'){
     danarJugador(m.cantidad);
+  }else if(m.tipo==='reanimado'){
+    reanimarLocal();
   }else if(m.tipo==='gastoMadera'){
     inventario.madera=Math.max(0,inventario.madera-m.cantidad);sonido('logro');
   }else if(m.tipo==='trazadora'){
@@ -3607,19 +3948,21 @@ function actualizarRed(dt,tiempo){
     let dif=remoto.trot-remoto.grupo.rotation.y;
     while(dif>Math.PI)dif-=Math.PI*2;while(dif<-Math.PI)dif+=Math.PI*2;
     remoto.grupo.rotation.y+=dif*k;
-    remoto.grupo.position.set(remoto.x,alturaTerreno(remoto.x,remoto.z),remoto.z);
+    remoto.grupo.position.set(remoto.x,alturaTerreno(remoto.x,remoto.z)+(remoto.caido?0.25:0),remoto.z);
+    remoto.grupo.rotation.x=remoto.caido?-Math.PI/2.15:0;
     if(remoto.glb){
       const v=remoto.velocidad||0;
-      reproducir(remoto,v>5.4?'sprint':(v>0.6?'walk':(remoto.arma==='pistola'?'holding-right':'idle')));
-      if(remoto.armaPistola)remoto.armaPistola.visible=remoto.arma==='pistola';
-      if(remoto.armaBate)remoto.armaBate.visible=remoto.arma!=='pistola';
+      reproducir(remoto,v>5.4?'sprint':(v>0.6?'walk':(esArmaFuego(remoto.arma)?'holding-right':'idle')));
+      if(remoto.armaPistola)remoto.armaPistola.visible=esArmaFuego(remoto.arma);
+      if(remoto.armaBate)remoto.armaBate.visible=!esArmaFuego(remoto.arma);
     }else animarHumanoide(remoto.visual,remoto.velocidad||0,tiempo,0,remoto.arma);
   }
   if(modoRed==='solo'||!jugando)return;
   if(tiempo-ultimoEnvioJugador>0.1){
     ultimoEnvioJugador=tiempo;
     const estado={tipo:'estado',nombre:miNombre,x:jugador.x,z:jugador.z,
-      rot:grupoJugador.rotation.y,velocidad:jugador.velocidad,arma:jugador.arma};
+      rot:grupoJugador.rotation.y,velocidad:jugador.velocidad,arma:jugador.arma,
+      vida:Math.round(jugador.vida),caido:jugador.caido};
     if(modoRed==='invitado')enviarAlAnfitrion(estado);
   }
   if(modoRed==='anfitrion'&&tiempo-ultimaInstantanea>0.2){
@@ -3633,11 +3976,13 @@ function actualizarRed(dt,tiempo){
       }
     const jugadores=[{id:peer?peer.id:'anfitrion',nombre:miNombre,
       x:jugador.x,z:jugador.z,rot:grupoJugador.rotation.y,
-      velocidad:jugador.velocidad,arma:jugador.arma}];
+      velocidad:jugador.velocidad,arma:jugador.arma,
+      vida:Math.round(jugador.vida),caido:jugador.caido}];
     for(const remoto of jugadoresRemotos.values())
       jugadores.push({id:remoto.id,nombre:remoto.nombre,x:remoto.x,z:remoto.z,
-        rot:remoto.grupo.rotation.y,velocidad:remoto.velocidad,arma:remoto.arma});
-    difundir({tipo:'instantanea',horaDecimal,dia,hijoRescatado,
+        rot:remoto.grupo.rotation.y,velocidad:remoto.velocidad,arma:remoto.arma,
+        vida:Math.round(remoto.vida??100),caido:!!remoto.caido});
+    difundir({tipo:'instantanea',horaDecimal,dia,hijoRescatado,misiones:{...misiones},
       zombis:zombis.map(z=>[z.id,z.tipo,Math.round(z.x*10)/10,Math.round(z.z*10)/10,
         Math.round(z.grupo.rotation.y*100)/100,Math.round(z.vida)]),
       supervivientes:supervivientes.map(s=>[Math.round(s.x*10)/10,Math.round(s.z*10)/10,
@@ -3671,7 +4016,10 @@ window.__sustituirZombiNuevo=()=>{}; // personajes en código, sin GLB
 
 // ---------- Bucle principal ----------
 window.__juego={jugador,zombis,supervivientes,grupoJugador,humanoide,animarHumanoide,escena,camara,crearZombi,
-  edificiosColocados,PUEBLOS,SPAWN,
+  edificiosColocados,PUEBLOS,SPAWN,interiores,botines,armasPoseidas,cargadores,misiones,ARMAS,
+  cambiarArma,atacar,recargar,danarJugador,jugadoresRemotos,asegurarRemoto,progresoMision,
+  get modoRed(){return modoRed;},set modoRed(v){modoRed=v;},
+  get miNombre(){return miNombre;},set miNombre(v){miNombre=v;},
   fijarHora:(hora)=>{horaDecimal=hora;},
   fijarCamara:(yaw,pitch)=>{camYaw=yaw;if(pitch!==undefined)camPitch=pitch;}};
 const reloj=new THREE.Clock();
@@ -3694,6 +4042,26 @@ function bucle(){
     actualizarSupervivientes(dt,tiempoTotal);
   }
   actualizarEventos(dt,esNoche);
+  if(jugando)actualizarMisiones();
+  if(reanimando){
+    const remoto=jugadoresRemotos.get(reanimando.id);
+    const ahoraSeg=performance.now()/1000;
+    if(!remoto||!remoto.caido||distancia2D(jugador,remoto)>4.2||jugador.caido){
+      reanimando=null;aviso('Reanimación interrumpida.',2.4);
+    }else if(ahoraSeg>=reanimando.hasta){
+      const nombre=reanimando.nombre;reanimando=null;
+      if(modoRed==='invitado')enviarAlAnfitrion({tipo:'reanimar',objetivoId:remoto.id});
+      else{remoto.caido=false;remoto.vida=45;
+        enviarAInvitado(remoto.id,{tipo:'reanimado'});
+        aviso(`Has reanimado a ${nombre}.`,4);sonido('logro');}
+    }
+  }
+  if(jugador.caido&&performance.now()/1000>jugador.caidoHasta){
+    jugador.caido=false;jugador.x=SPAWN.x;jugador.z=SPAWN.z;jugador.vida=65;
+    jugador.hambre=Math.max(jugador.hambre,45);jugador.sed=Math.max(jugador.sed,45);
+    grupoJugador.rotation.x=0;
+    aviso('Nadie llegó a tiempo… despiertas junto al avión estrellado.',5);
+  }
   actualizarAmbiente(dt,tiempoTotal,esNoche);
   actualizarRed(dt,tiempoTotal);
   for(const mixer of mezcladores)mixer.update(dt);
@@ -3776,7 +4144,7 @@ $('ajGraficos').addEventListener('change',e=>{
 aplicarGraficos();
 // Gancho de depuración para verificar controles
 window.__controles={interactuar,recargar,abrirPausa,cerrarPausa,
-  get cargador(){return cargador;},get enPausa(){return enPausa;},
+  get cargador(){return cargadores[jugador.arma]??0;},get enPausa(){return enPausa;},
   get panelAbierto(){return panelAbierto;},inventario,ajustes,
   alternarPanel,detectarInteraccion,get interaccion(){return interaccionActual;}};
 
