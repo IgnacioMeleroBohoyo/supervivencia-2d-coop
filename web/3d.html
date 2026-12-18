@@ -678,7 +678,7 @@ const posicionesArboles=[];
   const fuselaje=new THREE.Mesh(new THREE.CylinderGeometry(1.9,1.9,17,18),MAT.blanco);
   fuselaje.rotation.z=Math.PI/2;fuselaje.castShadow=true;g.add(fuselaje);
   const morro=new THREE.Mesh(new THREE.SphereGeometry(1.9,18,12),MAT.blanco);
-  morro.position.x=8.5;morro.scale.x=1.5;morro.castShadow=true;g.add(morro);
+  morro.position.x=8.2;morro.scale.set(1.35,0.98,0.98);morro.castShadow=true;g.add(morro);
   const franja=caja(MAT.rojo,16.6,0.7,3.86,0,0.25,0);g.add(franja);
   const ala=caja(MAT.metal,3.4,0.22,15,-0.6,-0.5,0);ala.rotation.x=0.1;g.add(ala);
   const alaRota=caja(MAT.metal,3.2,0.2,7,4.5,-1.4,7.5);alaRota.rotation.set(0.4,0.7,0.25);g.add(alaRota);
@@ -706,59 +706,291 @@ const posicionesArboles=[];
   arena.rotation.x=-Math.PI/2;arena.position.set(0,0.32,292);arena.receiveShadow=true;escena.add(arena);
 }
 
-// ---------- Personaje articulado (respaldo si el GLB falla) ----------
-function humanoide({piel=0xc98d64,camisa=0x3f6212,pantalon=0x334155,mochila=0x7c4a21,escala=1,zombi=false}={}){
-  const g=new THREE.Group();
-  const matPiel=new THREE.MeshStandardMaterial({color:piel,roughness:.75});
-  const matCamisa=new THREE.MeshStandardMaterial({color:camisa,roughness:.9});
-  const matPantalon=new THREE.MeshStandardMaterial({color:pantalon,roughness:.9});
-  const torso=caja(matCamisa,0.52,0.72,0.3,0,1.12,0);g.add(torso);
-  if(mochila)g.add(caja(new THREE.MeshStandardMaterial({color:mochila,roughness:.95}),
-    0.44,0.56,0.24,0,1.16,-0.28));
-  const cabeza=new THREE.Group();cabeza.position.y=1.62;
-  const craneo=new THREE.Mesh(new THREE.SphereGeometry(0.21,18,14),matPiel);
-  craneo.position.y=0.14;craneo.castShadow=true;cabeza.add(craneo);
-  const pelo=new THREE.Mesh(new THREE.SphereGeometry(0.215,18,10,0,Math.PI*2,0,Math.PI*0.52),
-    new THREE.MeshStandardMaterial({color:zombi?0x2b2b26:0x3a2a1c,roughness:1}));
-  pelo.position.y=0.17;cabeza.add(pelo);
-  if(zombi){
-    const ojo=new THREE.MeshStandardMaterial({color:0xff2213,emissive:0xff2213,emissiveIntensity:2.4});
-    for(const lado of[-0.08,0.08]){
-      const o=new THREE.Mesh(new THREE.SphereGeometry(0.032,8,8),ojo);
-      o.position.set(lado,0.16,0.19);cabeza.add(o);
-    }
+// ---------- Personajes diseñados en código: una sola familia visual ----------
+// Estilizado low-poly pulido, proporciones humanas (1,76 m de referencia).
+// Sin GLB de personajes: coherencia de estilo, carga instantánea y animación procedural.
+const _texturasTela=new Map();
+function texturaTela(color,manchas=0){
+  const clave=color+'-'+manchas;
+  if(_texturasTela.has(clave))return _texturasTela.get(clave);
+  const c=document.createElement('canvas');c.width=c.height=128;
+  const g=c.getContext('2d');
+  g.fillStyle='#'+color.toString(16).padStart(6,'0');g.fillRect(0,0,128,128);
+  for(let i=0;i<900;i++){ // trama de tela
+    g.fillStyle=`rgba(${Math.random()<.5?255:0},${Math.random()<.5?255:0},${Math.random()<.5?255:0},0.05)`;
+    g.fillRect(Math.random()*128,Math.random()*128,2,1);
   }
-  g.add(cabeza);
-  const extremidades={};
-  for(const [nombre,x,y,mat,largo] of [
-      ['brazoIzq',-0.34,1.42,matCamisa,0.62],['brazoDer',0.34,1.42,matCamisa,0.62],
-      ['piernaIzq',-0.15,0.78,matPantalon,0.78],['piernaDer',0.15,0.78,matPantalon,0.78]]){
-    const pivote=new THREE.Group();pivote.position.set(x,y,0);
-    const miembro=caja(mat,nombre.startsWith('brazo')?0.16:0.2,largo,0.2,0,-largo/2+0.04,0);
-    pivote.add(miembro);
-    if(nombre.startsWith('brazo')){
-      const mano=new THREE.Mesh(new THREE.SphereGeometry(0.09,10,8),matPiel);
-      mano.position.y=-largo;mano.castShadow=true;pivote.add(mano);
-    }else{
-      pivote.add(caja(new THREE.MeshStandardMaterial({color:0x22201e,roughness:.9}),
-        0.2,0.11,0.32,0,-largo+0.02,0.05));
-    }
-    g.add(pivote);extremidades[nombre]=pivote;
+  for(let i=0;i<manchas;i++){ // suciedad / sangre seca
+    const x=Math.random()*128,y=Math.random()*128,r=6+Math.random()*20;
+    const grad=g.createRadialGradient(x,y,1,x,y,r);
+    grad.addColorStop(0,i%2?'rgba(90,16,12,0.55)':'rgba(40,34,24,0.5)');
+    grad.addColorStop(1,'rgba(0,0,0,0)');
+    g.fillStyle=grad;g.beginPath();g.arc(x,y,r,0,7);g.fill();
   }
-  if(zombi){extremidades.brazoIzq.rotation.x=-1.35;extremidades.brazoDer.rotation.x=-1.2;}
-  g.scale.setScalar(escala);
-  return {grupo:g,extremidades,cabeza};
+  const tex=new THREE.CanvasTexture(c);
+  tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+  _texturasTela.set(clave,tex);return tex;
 }
-function animarHumanoide(h,velocidad,tiempo,atacando=0){
-  const balanceo=Math.sin(tiempo*(velocidad>4.6?11:7.5))*limitar(velocidad/4.4,0,1.25)*0.75;
-  h.extremidades.piernaIzq.rotation.x=balanceo;
-  h.extremidades.piernaDer.rotation.x=-balanceo;
-  if(atacando>0){
-    h.extremidades.brazoDer.rotation.x=-2.3+atacando*2.6;
-    h.extremidades.brazoIzq.rotation.x=-balanceo*0.5;
+function matTela(color,manchas=0){
+  return new THREE.MeshStandardMaterial({map:texturaTela(color,manchas),roughness:.92});
+}
+function matColor(color,roughness=.8){
+  return new THREE.MeshStandardMaterial({color,roughness});
+}
+function pieza(geo,mat,x=0,y=0,z=0){
+  const m=new THREE.Mesh(geo,mat);
+  m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;
+  return m;
+}
+function cajaRedondeada(ancho,alto,fondo,mat,x=0,y=0,z=0){
+  // Caja con cantos suaves: esfera escalada recortada por otra caja no; usamos
+  // BoxGeometry con normales suaves vía cilindro achatado como alternativa barata.
+  const m=pieza(new THREE.BoxGeometry(ancho,alto,fondo),mat,x,y,z);
+  return m;
+}
+const ATUENDOS={
+  jugador:{piel:0xc98d64,pelo:0x3a2a1c,camisa:0x51683a,chaqueta:0x3d4f2c,pantalon:0x334155,
+    calzado:0x2b2622,mochila:true,gorra:0x2f3d26},
+  superviviente:{piel:0xd9a878,pelo:0x241a12,camisa:0xb3541e,chaqueta:null,pantalon:0x4a4238,
+    calzado:0x3a332c,mochila:true},
+  supervivienta:{piel:0xe0b08a,pelo:0x5a3a22,camisa:0x2e6b8a,chaqueta:0x245468,pantalon:0x3c3a4a,
+    calzado:0xd8d2c4,mochila:true,peloLargo:true},
+  hijo:{piel:0xe4b48c,pelo:0x4a3018,camisa:0xc7a23a,chaqueta:null,pantalon:0x2e5a7a,
+    calzado:0xb23a2e,mochila:true},
+  normal:{piel:0x9aa87e,pelo:0x2b2b26,camisa:0x6b6252,chaqueta:null,pantalon:0x44403a,
+    calzado:0x2e2a26,zombi:true},
+  corredor:{piel:0xa8b184,pelo:0x1e1a16,camisa:0xa63d2a,chaqueta:null,pantalon:0x22262e,
+    calzado:0xe8e2d4,zombi:true,franja:0xf2e8d8},
+  tanque:{piel:0x8fa07a,pelo:0x23231f,camisa:0x3c4148,chaqueta:0x2c3038,pantalon:0x2e3238,
+    calzado:0x1e1c1a,zombi:true,corpulento:1.45},
+  jefe:{piel:0x7e9168,pelo:0x17171a,camisa:0x241f2e,chaqueta:0x17131f,pantalon:0x1c1a22,
+    calzado:0x121014,zombi:true,corpulento:1.5},
+  policia:{piel:0x97a87c,pelo:0x20201c,camisa:0x27324a,chaqueta:0x1d2738,pantalon:0x232c3c,
+    calzado:0x16181c,zombi:true,gorra:0x1d2738,chaleco:0x141a24,placa:true},
+  cocinero:{piel:0xaab088,pelo:0x3a3428,camisa:0xd8d2c4,chaqueta:null,pantalon:0x3a3a42,
+    calzado:0x2a2a2a,zombi:true,delantal:0xe8e2d2,gorroCocinero:true},
+  tendero:{piel:0x9cab80,pelo:0x4a3a26,camisa:0x4a6b4f,chaqueta:null,pantalon:0x4a3f30,
+    calzado:0x33291e,zombi:true,delantal:0x6b4a2e},
+  oficinista:{piel:0xa3ad84,pelo:0x2a2118,camisa:0xc9ccd2,chaqueta:0x3a3f4a,pantalon:0x2c3038,
+    calzado:0x1e1a16,zombi:true,corbata:0x7a2230},
+  obrero:{piel:0x95a478,pelo:0x33281a,camisa:0xc76a1e,chaqueta:null,pantalon:0x3c4a5a,
+    calzado:0x4a3420,zombi:true,casco:0xe8b31e,chaleco:0xd8c41e}
+};
+function humanoide(opciones={}){
+  const rol=opciones.rol||(opciones.zombi?'normal':'superviviente');
+  const base=ATUENDOS[rol]||ATUENDOS.superviviente;
+  const a={...base,...opciones};
+  const altura=opciones.altura||1.76;
+  const corp=a.corpulento||1;
+  const zombi=!!a.zombi;
+  const g=new THREE.Group();
+  const matPiel=matColor(a.piel,.72);
+  const matCamisa=matTela(a.camisa,zombi?7:1);
+  const matPantalon=matTela(a.pantalon,zombi?5:1);
+  const matPelo=matColor(a.pelo,1);
+  // --- Piernas: muslo + espinilla + zapatilla, pivote en cadera y rodilla ---
+  const extremidades={};
+  for(const [nombre,lado] of [['piernaIzq',-1],['piernaDer',1]]){
+    const cadera=new THREE.Group();cadera.position.set(lado*0.11*corp,0.86,0);
+    const muslo=pieza(new THREE.CylinderGeometry(0.085*corp,0.07*corp,0.44,10),
+      matPantalon,0,-0.22,0);
+    cadera.add(muslo);
+    const rodilla=new THREE.Group();rodilla.position.y=-0.44;
+    const espinilla=pieza(new THREE.CylinderGeometry(0.062*corp,0.05*corp,0.4,10),
+      zombi&&lado>0?matPiel:matPantalon,0,-0.2,0); // una pernera rota en zombis
+    rodilla.add(espinilla);
+    const zapato=cajaRedondeada(0.11,0.08,0.27,matColor(a.calzado,.85),0,-0.42,0.05);
+    rodilla.add(zapato);
+    rodilla.add(cajaRedondeada(0.115,0.03,0.28,matColor(0xe8e2d4,.9),0,-0.455,0.05)); // suela
+    cadera.add(rodilla);
+    g.add(cadera);
+    extremidades[nombre]=cadera;
+    extremidades[nombre==='piernaIzq'?'rodillaIzq':'rodillaDer']=rodilla;
+  }
+  // --- Torso en capas: camiseta, chaqueta abierta, cinturón ---
+  const torso=new THREE.Group();torso.position.y=0.86;g.add(torso);
+  const pecho=pieza(new THREE.CylinderGeometry(0.21*corp,0.17*corp,0.58,14),matCamisa,0,0.3,0);
+  pecho.scale.z=0.72;torso.add(pecho);
+  if(a.franja){ // franja deportiva del corredor
+    const franja=pieza(new THREE.CylinderGeometry(0.215*corp,0.2*corp,0.1,14),
+      matColor(a.franja,.85),0,0.42,0);
+    franja.scale.z=0.73;torso.add(franja);
+  }
+  if(a.chaqueta){
+    const matChaqueta=matTela(a.chaqueta,zombi?6:1);
+    for(const lado of[-1,1]){ // laterales de la chaqueta abierta
+      const lateral=cajaRedondeada(0.13*corp,0.56,0.3,matChaqueta,lado*0.17*corp,0.3,0.01);
+      lateral.rotation.y=lado*0.28;torso.add(lateral);
+    }
+    torso.add(cajaRedondeada(0.42*corp,0.56,0.07,matChaqueta,0,0.3,-0.15)); // espalda
+    torso.add(cajaRedondeada(0.44*corp,0.09,0.32,matChaqueta,0,0.58,0));   // hombros/cuello
+  }
+  if(a.chaleco){
+    const chaleco=cajaRedondeada(0.4*corp,0.42,0.3,matTela(a.chaleco,zombi?4:0),0,0.34,0.015);
+    torso.add(chaleco);
+    if(a.placa)torso.add(pieza(new THREE.CylinderGeometry(0.035,0.035,0.015,12),
+      new THREE.MeshStandardMaterial({color:0xd8b34a,metalness:.8,roughness:.3}),
+      -0.11,0.44,0.175));
+  }
+  if(a.delantal){
+    torso.add(cajaRedondeada(0.34,0.52,0.03,matTela(a.delantal,zombi?9:1),0,0.24,0.16));
+  }
+  if(a.corbata){
+    torso.add(cajaRedondeada(0.07,0.4,0.02,matTela(a.corbata,3),0,0.36,0.165));
+  }
+  torso.add(cajaRedondeada(0.38*corp,0.08,0.28,matColor(0x2e2620,.9),0,0.02,0)); // cinturón
+  torso.add(cajaRedondeada(0.09,0.06,0.02,
+    new THREE.MeshStandardMaterial({color:0xb8b0a0,metalness:.7,roughness:.35}),0,0.02,0.15));
+  if(a.mochila&&opciones.mochila!==null){
+    const colorMochila=opciones.mochila||0x7c4a21;
+    const mochila=cajaRedondeada(0.36,0.46,0.2,matTela(colorMochila,2),0,0.34,-0.27);
+    torso.add(mochila);
+    torso.add(cajaRedondeada(0.28,0.2,0.06,matTela(colorMochila,3),0,0.22,-0.39)); // bolsillo
+    torso.add(pieza(new THREE.CylinderGeometry(0.055,0.055,0.3,10),
+      matTela(0x51683a,1),0,0.62,-0.27)).children;
+    const esterilla=torso.children[torso.children.length-1];
+    esterilla.rotation.z=Math.PI/2;
+    for(const lado of[-1,1]) // correas
+      torso.add(cajaRedondeada(0.07,0.5,0.02,matColor(0x3a2e22,.95),lado*0.13,0.32,0.16));
+  }
+  if(zombi){ // herida en el pecho
+    const herida=pieza(new THREE.CircleGeometry(0.09,10),
+      new THREE.MeshStandardMaterial({color:0x6b1410,roughness:.6}),0.08,0.38,0.165);
+    torso.add(herida);
+  }
+  // --- Brazos: hombro + antebrazo + mano, pivotes en hombro y codo ---
+  for(const [nombre,lado] of [['brazoIzq',-1],['brazoDer',1]]){
+    const hombro=new THREE.Group();hombro.position.set(lado*0.26*corp,0.52,0);
+    torso.add(hombro);
+    const manga=pieza(new THREE.CylinderGeometry(0.075*corp,0.065*corp,0.3,10),
+      a.chaqueta?matTela(a.chaqueta,zombi?5:1):matCamisa,0,-0.15,0);
+    hombro.add(manga);
+    const codo=new THREE.Group();codo.position.y=-0.3;hombro.add(codo);
+    const antebrazo=pieza(new THREE.CylinderGeometry(0.055*corp,0.045*corp,0.28,10),
+      zombi||!a.chaqueta?matPiel:(a.chaqueta?matTela(a.chaqueta,1):matPiel),0,-0.14,0);
+    codo.add(antebrazo);
+    const mano=pieza(new THREE.SphereGeometry(0.06,10,8),matPiel,0,-0.31,0.01);
+    mano.scale.set(0.85,1.15,0.95);codo.add(mano);
+    if(zombi){ // dedos/garras
+      for(let i=0;i<3;i++){
+        const dedo=pieza(new THREE.CylinderGeometry(0.012,0.008,0.09,6),matPiel,
+          (i-1)*0.035,-0.39,0.03);
+        dedo.rotation.x=0.5;codo.add(dedo);
+      }
+    }
+    extremidades[nombre]=hombro;
+    extremidades[nombre==='brazoIzq'?'codoIzq':'codoDer']=codo;
+  }
+  // --- Cabeza: cuello, cráneo, cara, pelo o gorra/casco ---
+  const cabeza=new THREE.Group();cabeza.position.y=0.62;torso.add(cabeza);
+  cabeza.add(pieza(new THREE.CylinderGeometry(0.055,0.065,0.12,10),matPiel,0,0.02,0));
+  const craneo=pieza(new THREE.SphereGeometry(0.145,20,16),matPiel,0,0.2,0);
+  craneo.scale.set(0.92,1.08,0.98);cabeza.add(craneo);
+  const mandibula=pieza(new THREE.SphereGeometry(0.1,14,10),matPiel,0,0.1,0.045);
+  mandibula.scale.set(0.9,0.75,0.9);cabeza.add(mandibula);
+  cabeza.add(pieza(new THREE.ConeGeometry(0.028,0.07,8),matPiel,0,0.18,0.145))
+    .children;
+  cabeza.children[cabeza.children.length-1].rotation.x=Math.PI/2.3; // nariz
+  for(const lado of[-1,1]){ // ojos y cejas
+    const ojo=pieza(new THREE.SphereGeometry(zombi?0.026:0.02,10,8),
+      zombi?new THREE.MeshStandardMaterial({color:0xff2a18,emissive:0xff1a08,emissiveIntensity:2.2})
+           :matColor(0x1c1712,.4),lado*0.055,0.23,0.125);
+    cabeza.add(ojo);
+    const ceja=cajaRedondeada(0.055,0.014,0.015,matPelo,lado*0.055,0.275,0.13);
+    ceja.rotation.z=lado*(zombi?-0.5:0.12);cabeza.add(ceja);
+    cabeza.add(pieza(new THREE.SphereGeometry(0.032,8,8),matPiel,lado*0.135,0.2,0)); // oreja
+  }
+  const boca=cajaRedondeada(zombi?0.085:0.055,0.016,0.012,
+    matColor(zombi?0x4a0f0c:0x8a5a4a,.7),0,0.105,0.135);
+  if(zombi)boca.rotation.z=0.18;
+  cabeza.add(boca);
+  if(zombi){ // sangre en la boca y venda en la cabeza
+    cabeza.add(cajaRedondeada(0.05,0.09,0.012,matColor(0x6b1410,.6),0.03,0.05,0.125));
+    const venda=pieza(new THREE.CylinderGeometry(0.15,0.15,0.07,16,1,true),
+      matTela(0xd8cfbc,6),0,0.3,0);
+    venda.rotation.z=0.22;cabeza.add(venda);
+  }
+  if(a.gorroCocinero){
+    cabeza.add(pieza(new THREE.CylinderGeometry(0.13,0.14,0.14,14),matTela(0xf0ead8,4),0,0.38,0));
+    cabeza.add(pieza(new THREE.SphereGeometry(0.145,14,10),matTela(0xf0ead8,4),0,0.46,0));
+  }else if(a.casco){
+    const casco=pieza(new THREE.SphereGeometry(0.165,18,10,0,Math.PI*2,0,Math.PI*0.55),
+      matColor(a.casco,.5),0,0.24,0);
+    cabeza.add(casco);
+    cabeza.add(pieza(new THREE.CylinderGeometry(0.185,0.185,0.02,18),matColor(a.casco,.5),0,0.27,0));
+  }else if(a.gorra){
+    const copa=pieza(new THREE.SphereGeometry(0.155,18,10,0,Math.PI*2,0,Math.PI*0.52),
+      matTela(a.gorra,zombi?4:0),0,0.24,0);
+    cabeza.add(copa);
+    const visera=cajaRedondeada(0.17,0.02,0.14,matTela(a.gorra,zombi?4:0),0,0.28,0.17);
+    cabeza.add(visera);
   }else{
-    h.extremidades.brazoIzq.rotation.x=-balanceo*0.8;
-    h.extremidades.brazoDer.rotation.x=balanceo*0.8-0.25;
+    const pelo=pieza(new THREE.SphereGeometry(0.152,20,12,0,Math.PI*2,0,Math.PI*0.58),
+      matPelo,0,0.235,-0.012);
+    pelo.scale.set(0.96,1.02,1);cabeza.add(pelo);
+    if(a.peloLargo){
+      const melena=cajaRedondeada(0.24,0.42,0.09,matPelo,0,0.02,-0.13);
+      cabeza.add(melena);
+    }
+    if(zombi){ // mechones desordenados
+      for(let i=0;i<4;i++){
+        const mechon=pieza(new THREE.ConeGeometry(0.03,0.14,6),matPelo,
+          (i-1.5)*0.07,0.38,(i%2)*0.06-0.03);
+        mechon.rotation.z=(i-1.5)*0.4;cabeza.add(mechon);
+      }
+    }
+  }
+  if(zombi){cabeza.rotation.z=0.16;cabeza.rotation.x=0.14;}
+  g.scale.setScalar(altura/1.76);
+  return {grupo:g,extremidades,cabeza,torso,rol,zombi,altura,
+    manoDer:extremidades.codoDer,manoIzq:extremidades.codoIzq};
+}
+function animarHumanoide(h,velocidad,tiempo,atacando=0,arma=null){
+  const e=h.extremidades;
+  const corriendo=velocidad>4.6;
+  const ritmo=h.zombi?(h.rol==='corredor'?10.5:5.2):(corriendo?10.5:7.2);
+  const amplitud=limitar(velocidad/4.2,0,1.2);
+  const paso=Math.sin(tiempo*ritmo);
+  const paso2=Math.cos(tiempo*ritmo);
+  e.piernaIzq.rotation.x=paso*0.72*amplitud;
+  e.piernaDer.rotation.x=-paso*0.72*amplitud;
+  e.rodillaIzq.rotation.x=Math.max(0,-paso2)*0.85*amplitud+0.05;
+  e.rodillaDer.rotation.x=Math.max(0,paso2)*0.85*amplitud+0.05;
+  if(h.torso){
+    h.torso.rotation.x=(h.zombi?0.22:corriendo?0.16:0.04)*Math.min(amplitud+0.35,1);
+    h.torso.rotation.y=paso*0.09*amplitud;
+    h.torso.position.y=0.86+Math.abs(paso2)*0.035*amplitud;
+  }
+  if(h.cabeza&&!h.zombi)h.cabeza.rotation.y=-paso*0.06*amplitud;
+  if(h.zombi){
+    // Brazos extendidos que buscan, cabeza ladeada, tambaleo irregular
+    const alcance=atacando>0?atacando:0;
+    e.brazoIzq.rotation.x=-1.32+Math.sin(tiempo*2.9)*0.17-alcance*0.55;
+    e.brazoDer.rotation.x=-1.18+Math.cos(tiempo*2.5)*0.17-alcance*0.75;
+    e.brazoIzq.rotation.z=0.28+Math.sin(tiempo*1.7)*0.1;
+    e.brazoDer.rotation.z=-0.28+Math.cos(tiempo*1.9)*0.1;
+    e.codoIzq.rotation.x=-0.22+Math.sin(tiempo*3.4)*0.14;
+    e.codoDer.rotation.x=-0.3+Math.cos(tiempo*3.1)*0.14;
+    if(h.cabeza)h.cabeza.rotation.z=0.16+Math.sin(tiempo*1.4)*0.07;
+    return;
+  }
+  if(atacando>0&&arma!=='pistola'){ // golpe de bate
+    e.brazoDer.rotation.x=-2.5+atacando*2.9;
+    e.codoDer.rotation.x=-0.4+atacando*0.5;
+    e.brazoIzq.rotation.x=-paso*0.5*amplitud;
+    e.codoIzq.rotation.x=-0.5;
+  }else if(arma==='pistola'){ // apuntando con las dos manos
+    const retroceso=atacando>0?atacando*0.22:0;
+    e.brazoDer.rotation.x=-1.42+retroceso;
+    e.brazoIzq.rotation.x=-1.34+retroceso;
+    e.brazoIzq.rotation.z=0.42;e.brazoDer.rotation.z=-0.1;
+    e.codoDer.rotation.x=-0.08;e.codoIzq.rotation.x=-0.34;
+  }else{
+    e.brazoIzq.rotation.x=-paso*0.78*amplitud;
+    e.brazoDer.rotation.x=paso*0.78*amplitud-0.12;
+    e.brazoIzq.rotation.z=0.1;e.brazoDer.rotation.z=-0.1;
+    e.codoIzq.rotation.x=-0.45-Math.max(0,paso)*0.4*amplitud;
+    e.codoDer.rotation.x=-0.45-Math.max(0,-paso)*0.4*amplitud;
   }
 }
 
@@ -782,7 +1014,7 @@ const NOMBRES_MOCHILA=['Bolsillos','Mochila pequeña','Mochila de senderismo','M
 function pesoActual(){
   return Object.entries(inventario).reduce((s,[k,v])=>s+v*RECURSOS[k].peso,0);
 }
-const visualJugador=humanoide({camisa:0x51683a});
+const visualJugador=humanoide({rol:'jugador',altura:1.76});
 const grupoJugador=new THREE.Group();
 grupoJugador.add(visualJugador.grupo);escena.add(grupoJugador);
 // Armas primitivas en la mano (se sustituyen visualmente si hay GLB)
@@ -794,7 +1026,7 @@ const bateVisual=new THREE.Mesh(new THREE.CylinderGeometry(0.035,0.055,0.85,10),
   new THREE.MeshStandardMaterial({color:0xa9763f,roughness:.85}));
 bateVisual.rotation.x=Math.PI/2.4;bateVisual.visible=false;
 armaVisual.add(pistolaVisual,bateVisual);
-armaVisual.position.set(0.36,1.05,0.34);
+armaVisual.position.set(0.24,1.36,0.52);
 grupoJugador.add(armaVisual);
 
 // ---------- Partículas ----------
@@ -887,11 +1119,12 @@ function varianteZombi(zombi){
   // Determinista por id: anfitrión e invitados ven el mismo modelo sin enviar más datos.
   return variantes[Math.abs(zombi.id)%variantes.length];
 }
-const zombis=[];let contadorZombi=0;
+const zombis=[];let contadorZombi=0;const cadaveres=[];
 function crearZombi(tipo,x,z){
   const def=TIPOS_ZOMBI[tipo];
-  const visual=humanoide({piel:0x8fa07a,camisa:def.camisa,pantalon:0x3a3a38,
-    mochila:null,escala:def.escala,zombi:true});
+  const oficios=['normal','oficinista','obrero','normal'];
+  const rolVisual=tipo==='normal'?oficios[Math.abs(contadorZombi)%oficios.length]:tipo;
+  const visual=humanoide({rol:rolVisual,altura:def.altura||1.74,mochila:null});
   const grupo=new THREE.Group();grupo.add(visual.grupo);
   grupo.position.set(x,alturaTerreno(x,z),z);escena.add(grupo);
   const zombi={id:contadorZombi++,tipo,def,x,z,tx:x,tz:z,trot:0,vida:def.vida,grupo,visual,glb:null,mixer:null,acciones:{},
@@ -923,8 +1156,10 @@ crearZombi('corredor',HIJO_POS.x+16,HIJO_POS.z+10);
 const NOMBRES=['Lucía','Marco','Carmen','Diego','Sara','Hugo','Nora','Pablo'];
 const supervivientes=[];
 function crearSuperviviente(x,z,nombre,esHijo=false){
-  const visual=humanoide({camisa:[0xb3541e,0x2e6b8a,0x7a4a7e,0x4a7a3a][entero(0,3)],
-    escala:esHijo?0.68:1});
+  const esMujer=['Lucía','Carmen','Sara','Nora'].includes(nombre);
+  const visual=humanoide({rol:esHijo?'hijo':(esMujer?'supervivienta':'superviviente'),
+    altura:esHijo?1.28:1.74,
+    camisa:[0xb3541e,0x2e6b8a,0x7a4a7e,0x4a7a3a][entero(0,3)]});
   const grupo=new THREE.Group();grupo.add(visual.grupo);
   grupo.position.set(x,alturaTerreno(x,z),z);escena.add(grupo);
   const s={nombre,x,z,grupo,visual,glb:null,mixer:null,acciones:{},
@@ -1325,22 +1560,9 @@ async function equiparArmasSuperviviente(entidad){
   }catch(e){return false;}
 }
 async function cargarPersonajesGLB(){
-  // Jugador: superviviente adulto de Soresa, con animaciones de pistola y bate.
-  const entidadJugador={grupo:grupoJugador,visual:visualJugador,acciones:null,accionActual:null};
-  window.__entidadJugador=entidadJugador;
-  if(await sustituirPersonaje(entidadJugador,RUTAS.superviviente,1.76)){
-    armaVisual.visible=!(await equiparArmasSuperviviente(entidadJugador));
-  }else if(await sustituirPersonaje(entidadJugador,RUTAS.personaje('character-male-e'),1.76)){
-    armaVisual.visible=false;   // respaldo Kenney si Soresa no carga
-  }
-  // Supervivientes e hijo: variedad Kenney (hombres, mujeres y niño).
-  await Promise.all(supervivientes.map(s=>
-    sustituirPersonaje(s,RUTAS.personaje(s.modelo),s.esHijo?1.28:1.74)));
-  // Zombis: los 16 modelos Polyy.AI repartidos por tipo, en paralelo con caché.
-  await Promise.all(zombis.map(zombi=>{
-    const [modelo,altura]=varianteZombi(zombi);
-    return sustituirPersonaje(zombi,RUTAS.zombi(modelo),altura);
-  }));
+  // Personajes diseñados en código (ver humanoide): no se descargan GLB de
+  // personajes. Antes se mezclaban zombis Polyy.AI y mini Kenney desparejos.
+  return true;
 }
 async function cargarAssets(){
   const tareas=[sustituirEdificios(),sustituirCoches(),sustituirFarolas(),
@@ -1530,7 +1752,7 @@ function danarZombi(zombi,dano){
   sonido('zombi');
   if(zombi.vida<=0){
     estallar(zombi.x,y,zombi.z,0x5a1410,30,4.2);
-    escena.remove(zombi.grupo);
+    cadaveres.push({grupo:zombi.grupo,tiempo:0}); // cae al suelo y se queda un rato
     zombis.splice(zombis.indexOf(zombi),1);
     if(Math.random()<0.45){
       crearBotin(zombi.x,zombi.z,['municion','comida','tela','botiquin'][entero(0,3)],entero(1,5));
@@ -1789,7 +2011,7 @@ function actualizarJugador(dt,tiempo){
     if(entidad.armaPistola)entidad.armaPistola.visible=jugador.arma==='pistola';
     if(entidad.armaBate)entidad.armaBate.visible=jugador.arma!=='pistola';
   }else{
-    animarHumanoide(visualJugador,jugador.velocidad,tiempo,jugador.ataque);
+    animarHumanoide(visualJugador,jugador.velocidad,tiempo,jugador.ataque,jugador.arma);
   }
   // Necesidades
   jugador.hambre=Math.max(0,jugador.hambre-dt*0.32);
@@ -1800,6 +2022,11 @@ function actualizarJugador(dt,tiempo){
   detectarInteraccion();
 }
 function actualizarZombis(dt,tiempo,esNoche){
+  for(let i=cadaveres.length-1;i>=0;i--){
+    const c=cadaveres[i];c.tiempo+=dt;
+    c.grupo.rotation.x=Math.max(-Math.PI/2,-c.tiempo*4.5);
+    if(c.tiempo>7){escena.remove(c.grupo);cadaveres.splice(i,1);}
+  }
   for(const zombi of zombis){
     // Objetivo: el jugador más cercano, sea el local o un invitado cooperativo
     let presa=jugador,distJugador=distancia2D(zombi,jugador);
@@ -1830,7 +2057,7 @@ function actualizarZombis(dt,tiempo,esNoche){
           zombi.ultimoAtaque=ahora;
           if(objetivo===jugador)danarJugador(zombi.def.dano);
           else enviarAInvitado(objetivo.id,{tipo:'dano',cantidad:zombi.def.dano});
-          reproducir(zombi,'zombie attack');
+          zombi.ataqueVisual=1;
           zombi.accionActual=null;   // permite repetir el ataque
         }
       }
@@ -1844,15 +2071,8 @@ function actualizarZombis(dt,tiempo,esNoche){
     zombi.grupo.position.set(zombi.x,
       alturaTerreno(zombi.x,zombi.z)+Math.abs(Math.sin(tiempo*3.4+zombi.fase))*0.05,zombi.z);
     zombi.grupo.rotation.z=Math.sin(tiempo*2.6+zombi.fase)*0.045;  // tambaleo
-    if(zombi.glb){
-      const persiguiendo=zombi.estado==='persiguiendo'||zombi.estado==='alerta';
-      reproducir(zombi,persiguiendo?(zombi.tipo==='corredor'?'zombie drag':'zombie reach'):'zombie shamble',
-        zombi.tipo==='corredor'?1.7:1);
-    }else{
-      animarHumanoide(zombi.visual,zombi.velocidadActual,tiempo+zombi.fase);
-      zombi.visual.extremidades.brazoIzq.rotation.x=-1.35+Math.sin(tiempo*3+zombi.fase)*0.16;
-      zombi.visual.extremidades.brazoDer.rotation.x=-1.2+Math.cos(tiempo*2.7+zombi.fase)*0.16;
-    }
+    zombi.ataqueVisual=Math.max(0,(zombi.ataqueVisual||0)-dt*3.2);
+    animarHumanoide(zombi.visual,zombi.velocidadActual,tiempo+zombi.fase,zombi.ataqueVisual);
   }
 }
 function actualizarSupervivientes(dt,tiempo){
@@ -2573,7 +2793,7 @@ function asegurarRemoto(id,nombre){
   if(!remoto){
     const colores=[0xb3541e,0x2e6b8a,0x7a4a7e,0x4a7a3a,0xa63d40,0x3d6ba6,0x8a6d2e];
     let hash=0;for(const ch of String(id))hash+=ch.charCodeAt(0);
-    const visual=humanoide({camisa:colores[hash%colores.length]});
+    const visual=humanoide({rol:hash%2?'supervivienta':'superviviente',altura:1.76,camisa:colores[hash%colores.length]});
     const grupo=new THREE.Group();grupo.add(visual.grupo);
     grupo.add(etiquetaNombre(nombre||'Superviviente'));
     escena.add(grupo);
@@ -2581,10 +2801,7 @@ function asegurarRemoto(id,nombre){
       grupo,visual,glb:null,mixer:null,acciones:{},accionActual:null,
       velocidad:0,arma:'pistola',tx:SPAWN.x,tz:SPAWN.z,trot:0};
     jugadoresRemotos.set(id,remoto);
-    if(typeof sustituirPersonaje==='function'){
-      sustituirPersonaje(remoto,RUTAS.superviviente,1.76)
-        .then(ok=>{if(ok&&typeof equiparArmasSuperviviente==='function')equiparArmasSuperviviente(remoto);});
-    }
+    // Personaje en código: sin sustitución GLB.
   }
   if(nombre)remoto.nombre=nombre;
   return remoto;
@@ -2795,7 +3012,7 @@ function actualizarRed(dt,tiempo){
       reproducir(remoto,v>5.4?'sprint':(v>0.6?'walk':(remoto.arma==='pistola'?'holding-right':'idle')));
       if(remoto.armaPistola)remoto.armaPistola.visible=remoto.arma==='pistola';
       if(remoto.armaBate)remoto.armaBate.visible=remoto.arma!=='pistola';
-    }else animarHumanoide(remoto.visual,remoto.velocidad||0,tiempo);
+    }else animarHumanoide(remoto.visual,remoto.velocidad||0,tiempo,0,remoto.arma);
   }
   if(modoRed==='solo'||!jugando)return;
   if(tiempo-ultimoEnvioJugador>0.1){
@@ -2849,14 +3066,10 @@ function actualizarRed(dt,tiempo){
   }
 }
 // Zombis nuevos de eventos también con modelo GLB si ya cargó
-window.__sustituirZombiNuevo=zombi=>{
-  if(typeof sustituirPersonaje==='function'){
-    const [modelo,altura]=varianteZombi(zombi);
-    sustituirPersonaje(zombi,RUTAS.zombi(modelo),altura);
-  }
-};
+window.__sustituirZombiNuevo=()=>{}; // personajes en código, sin GLB
 
 // ---------- Bucle principal ----------
+window.__juego={jugador,zombis,supervivientes,grupoJugador,humanoide,animarHumanoide,escena,camara,crearZombi};
 const reloj=new THREE.Clock();
 let tiempoTotal=0;
 function bucle(){
