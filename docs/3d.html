@@ -21,30 +21,30 @@
   #brujulaCinta{position:absolute;top:0;left:50%;height:30px;white-space:nowrap;font-size:13px;letter-spacing:2px;line-height:30px}
   #brujulaCinta b{color:#ffd98a;font-size:15px}
   #brujulaMarca{position:absolute;top:0;left:50%;width:2px;height:10px;background:#ffd98a;transform:translateX(-50%)}
-  #objetivo{position:absolute;top:62px;left:50%;transform:translateX(-50%);text-align:center;
-    text-shadow:0 2px 8px #000;font-size:15px;letter-spacing:.4px}
+  #objetivo{position:absolute;top:60px;left:50%;transform:translateX(-50%);text-align:center;
+    text-shadow:0 2px 8px #000;font-size:15px;letter-spacing:.4px;background:rgba(12,16,12,.5);border:1px solid rgba(255,217,138,.25);border-radius:999px;padding:6px 22px 8px}
   #objetivo small{display:block;color:#ffd98a;font-size:11px;letter-spacing:3px;text-transform:uppercase;margin-bottom:2px}
-  #estado{position:absolute;left:26px;bottom:26px;width:250px}
+  #estado{position:absolute;left:22px;bottom:22px;width:262px;background:linear-gradient(160deg,rgba(16,20,16,.72),rgba(16,20,16,.45));border:1px solid rgba(255,217,138,.28);border-radius:14px;padding:12px 16px 14px;backdrop-filter:blur(3px)}
   .barra{margin-top:7px}
   .barra span{font-size:10px;letter-spacing:2.5px;text-transform:uppercase;text-shadow:0 1px 4px #000}
-  .barra .fondo{height:7px;background:rgba(0,0,0,.55);border:1px solid rgba(232,226,212,.35);margin-top:2px}
-  .barra .relleno{height:100%;transition:width .25s}
+  .barra .fondo{height:9px;background:rgba(0,0,0,.6);border:1px solid rgba(232,226,212,.3);border-radius:6px;overflow:hidden;margin-top:3px}
+  .barra .relleno{height:100%;transition:width .25s;border-radius:6px;box-shadow:inset 0 2px 3px rgba(255,255,255,.35)}
   #bVida{background:linear-gradient(90deg,#b3261e,#e5534b)}
   #bHambre{background:linear-gradient(90deg,#b26a00,#e8a33d)}
   #bSed{background:linear-gradient(90deg,#1565c0,#42a5f5)}
   #bEnergia{background:linear-gradient(90deg,#2e7d32,#66bb6a)}
-  #armas{position:absolute;right:26px;bottom:26px;text-align:right;text-shadow:0 2px 6px #000}
+  #armas{position:absolute;right:22px;bottom:22px;text-align:right;text-shadow:0 2px 6px #000;background:linear-gradient(200deg,rgba(16,20,16,.72),rgba(16,20,16,.45));border:1px solid rgba(255,217,138,.28);border-radius:14px;padding:12px 16px;backdrop-filter:blur(3px)}
   #armaNombre{font-size:19px;letter-spacing:1px}
   #municion{font-size:30px;font-weight:300;color:#ffd98a}
   #municion small{font-size:14px;color:#e8e2d4}
   #ranuras{margin-top:6px;font-size:11px;letter-spacing:1px;color:#cfc7b4}
-  #ranuras b{border:1px solid rgba(232,226,212,.5);padding:2px 7px;margin-left:5px;background:rgba(0,0,0,.4)}
+  #ranuras b{border:1px solid rgba(232,226,212,.5);border-radius:7px;padding:3px 8px;margin-left:5px;background:rgba(0,0,0,.45)}
   #ranuras b.activa{border-color:#ffd98a;color:#ffd98a}
-  #reloj{position:absolute;right:26px;top:18px;text-align:right;text-shadow:0 2px 6px #000;font-size:14px;letter-spacing:1px}
+  #reloj{position:absolute;right:22px;top:16px;text-align:right;text-shadow:0 2px 6px #000;font-size:15px;letter-spacing:1px;background:rgba(12,16,12,.55);border:1px solid rgba(255,217,138,.25);border-radius:12px;padding:7px 14px}
   #reloj small{display:block;color:#cfc7b4;font-size:11px;letter-spacing:2px;text-transform:uppercase}
   #interactuar{position:absolute;left:50%;bottom:24%;transform:translateX(-50%);font-size:16px;
-    background:rgba(0,0,0,.55);border:1px solid rgba(255,217,138,.6);padding:8px 18px;display:none;text-shadow:0 1px 4px #000}
-  #interactuar b{color:#ffd98a;border:1px solid #ffd98a;padding:0 7px;margin-right:8px}
+    background:rgba(12,16,12,.78);border:1px solid rgba(255,217,138,.65);border-radius:999px;padding:9px 20px;display:none;text-shadow:0 1px 4px #000;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+  #interactuar b{color:#1c1710;background:#ffd98a;border-radius:6px;padding:1px 8px;margin-right:9px}
   #aviso{position:absolute;left:50%;top:30%;transform:translateX(-50%);font-size:21px;letter-spacing:1px;
     text-shadow:0 2px 12px #000;opacity:0;transition:opacity .4s;text-align:center}
   #mira{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:6px;height:6px;border-radius:50%;
@@ -70,9 +70,9 @@
   #titulo h1 em{font-style:normal;color:#c62828}
   #titulo .sub{font-size:16px;letter-spacing:2px;color:#e8e2d4;text-shadow:0 2px 8px #000;max-width:640px;text-align:center;line-height:1.6}
   .botones{margin-top:42px;display:flex;gap:16px}
-  .botones button{pointer-events:auto;cursor:pointer;background:rgba(10,10,8,.72);color:#e8e2d4;
-    border:1px solid #8a744a;padding:15px 44px;font-size:16px;letter-spacing:4px;text-transform:uppercase;
-    font-family:inherit;transition:all .2s}
+  .botones button{pointer-events:auto;cursor:pointer;background:linear-gradient(180deg,rgba(52,64,40,.92),rgba(30,40,24,.92));color:#f2ecd8;
+    border:1px solid #c9a86a;border-radius:12px;padding:15px 44px;font-size:16px;letter-spacing:4px;text-transform:uppercase;
+    font-family:inherit;transition:all .2s;box-shadow:0 10px 28px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.25)}
   .botones button:hover{background:#c62828;border-color:#c62828;color:#fff}
   .botones button.secundario:hover{background:rgba(138,116,74,.85);border-color:#ffd98a}
   #titulo .nota{margin-top:26px;font-size:12.5px;color:#b8ae97;letter-spacing:1px;text-shadow:0 1px 5px #000;text-align:center;line-height:1.7}
@@ -87,10 +87,10 @@
   #mapaPanel h2{font-family:Georgia,serif;font-weight:400;letter-spacing:3px;color:#ffd98a;font-size:20px;margin-bottom:12px}
   #coop{margin-top:20px;display:flex;flex-direction:column;align-items:center;gap:10px}
   #coop .fila{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center}
-  #coop input{background:rgba(10,10,8,.78);border:1px solid #8a744a;color:#e8e2d4;padding:12px 14px;
+  #coop input{background:rgba(10,14,10,.82);border:1px solid #c9a86a;border-radius:10px;color:#e8e2d4;padding:12px 14px;
     font-size:15px;letter-spacing:2px;text-transform:uppercase;width:190px;text-align:center;font-family:inherit}
   #coop input#nombreJugador{text-transform:none;letter-spacing:1px}
-  #coop button{cursor:pointer;background:rgba(10,10,8,.72);color:#e8e2d4;border:1px solid #8a744a;
+  #coop button{cursor:pointer;background:linear-gradient(180deg,rgba(52,64,40,.92),rgba(30,40,24,.92));color:#f2ecd8;border:1px solid #c9a86a;border-radius:10px;
     padding:12px 26px;font-size:14px;letter-spacing:3px;text-transform:uppercase;font-family:inherit;transition:all .2s}
   #coop button:hover{background:#c62828;border-color:#c62828;color:#fff}
   #codigoPartida{position:absolute;left:26px;top:18px;text-shadow:0 2px 6px #000;font-size:15px;letter-spacing:2px;display:none}
@@ -113,10 +113,10 @@
   <div id="objetivo"><small>Objetivo</small><span id="objetivoTexto">Encuentra a tu hijo</span></div>
   <div id="reloj"><span id="hora">07:30</span><small id="dia">Día 1</small></div>
   <div id="estado">
-    <div class="barra"><span>Vida</span><div class="fondo"><div class="relleno" id="bVida" style="width:100%"></div></div></div>
-    <div class="barra"><span>Hambre</span><div class="fondo"><div class="relleno" id="bHambre" style="width:100%"></div></div></div>
-    <div class="barra"><span>Sed</span><div class="fondo"><div class="relleno" id="bSed" style="width:100%"></div></div></div>
-    <div class="barra"><span>Energía</span><div class="fondo"><div class="relleno" id="bEnergia" style="width:100%"></div></div></div>
+    <div class="barra"><span>♥ Vida</span><div class="fondo"><div class="relleno" id="bVida" style="width:100%"></div></div></div>
+    <div class="barra"><span>🍗 Hambre</span><div class="fondo"><div class="relleno" id="bHambre" style="width:100%"></div></div></div>
+    <div class="barra"><span>💧 Sed</span><div class="fondo"><div class="relleno" id="bSed" style="width:100%"></div></div></div>
+    <div class="barra"><span>⚡ Energía</span><div class="fondo"><div class="relleno" id="bEnergia" style="width:100%"></div></div></div>
   </div>
   <div id="armas">
     <div id="armaNombre">Pistola</div>
@@ -319,9 +319,14 @@ const texAsfalto=texturaCanvas(256,(g,t)=>{
   g.fillStyle='#33343a';g.fillRect(0,0,t,t);
   for(let i=0;i<3600;i++){g.fillStyle=['#3a3b42','#2c2d33','#43444c'][entero(0,2)];
     g.fillRect(Math.random()*t,Math.random()*t,2,2);}
-  g.strokeStyle='rgba(0,0,0,.5)';g.lineWidth=2;
-  for(let i=0;i<7;i++){g.beginPath();let x=Math.random()*t,y=Math.random()*t;g.moveTo(x,y);
-    for(let j=0;j<5;j++){x+=aleatorio(-38,38);y+=aleatorio(-38,38);g.lineTo(x,y);}g.stroke();}
+  for(let i=0;i<8;i++){g.fillStyle='rgba(18,18,22,.55)'; // parches de reparación
+    g.fillRect(Math.random()*t,Math.random()*t,aleatorio(26,70),aleatorio(16,44));}
+  for(let i=0;i<10;i++){g.fillStyle='rgba(120,104,74,.28)'; // tierra y hojas sobre el asfalto
+    g.beginPath();g.ellipse(Math.random()*t,Math.random()*t,aleatorio(10,34),aleatorio(5,15),Math.random()*3,0,7);g.fill();}
+  g.strokeStyle='rgba(0,0,0,.65)';g.lineWidth=2;
+  for(let i=0;i<11;i++){g.beginPath();let x=Math.random()*t,y=Math.random()*t;g.moveTo(x,y);
+    for(let j=0;j<6;j++){x+=aleatorio(-42,42);y+=aleatorio(-42,42);g.lineTo(x,y);}g.stroke();
+    g.strokeStyle='rgba(90,120,60,.5)';g.stroke();g.strokeStyle='rgba(0,0,0,.65)';} // hierba en las grietas
 },46,1.6);
 function texLadrillo(base,junta){return texturaCanvas(256,(g,t)=>{
   g.fillStyle=junta;g.fillRect(0,0,t,t);
@@ -487,6 +492,46 @@ function edificio(x,z,rotY,tipo){
       }
     }
   }
+  // Escaparate con interior visible: estanterías, mostrador y luz cálida
+  if(['supermercado','farmacia','bar'].includes(tipo)){
+    const anchoEsc=Math.min(ancho*0.78,11);
+    const hueco=caja(new THREE.MeshStandardMaterial({color:0x2a241c,roughness:.95}),
+      anchoEsc,2.7,0.5,0,1.42,fondo/2+0.1);grupo.add(hueco);
+    const matEstante=new THREE.MeshStandardMaterial({color:0x8a8f96,roughness:.6,metalness:.4});
+    const coloresProd=[0xe85a4a,0xf2c14e,0x5aa65a,0x4a7ab5,0xe8e2d4,0xd96a3a];
+    for(let est=0;est<3;est++){
+      const ex=-anchoEsc/2+1.6+est*(anchoEsc-3.2)/2;
+      grupo.add(caja(matEstante,2.2,2.1,0.35,ex,1.25,fondo/2+0.32));
+      for(let fila=0;fila<3;fila++)for(let prod=0;prod<5;prod++){
+        grupo.add(caja(new THREE.MeshStandardMaterial(
+          {color:coloresProd[(est*7+fila*3+prod)%6],roughness:.8}),
+          0.3,0.42,0.3,ex-0.85+prod*0.42,0.62+fila*0.62,fondo/2+0.55));
+      }
+    }
+    grupo.add(caja(MAT.madera,anchoEsc*0.5,0.95,0.7,anchoEsc*0.18,0.48,fondo/2+0.75)); // mostrador
+    const cristalEsc=new THREE.Mesh(new THREE.PlaneGeometry(anchoEsc,2.7),
+      new THREE.MeshStandardMaterial({color:0xbfe0ea,transparent:true,opacity:0.18,
+        roughness:.08,metalness:.3,emissive:0xffd9a0,emissiveIntensity:0.12}));
+    cristalEsc.position.set(0,1.42,fondo/2+0.98);grupo.add(cristalEsc);
+    for(let m=0;m<=4;m++) // marcos del escaparate
+      grupo.add(caja(MAT.blanco,0.12,2.8,0.12,-anchoEsc/2+m*anchoEsc/4,1.42,fondo/2+0.98));
+    grupo.add(caja(MAT.blanco,anchoEsc+0.2,0.14,0.14,0,2.85,fondo/2+0.98));
+  }
+  // Depósito de agua y grafiti en la fachada
+  if(plantas>=2&&tipo!=='fabrica'){
+    const deposito=new THREE.Mesh(new THREE.CylinderGeometry(1.05,1.05,1.7,14),
+      new THREE.MeshStandardMaterial({color:0x9aa4ac,roughness:.55,metalness:.45}));
+    deposito.position.set(-ancho/4,alto+1.35,-fondo/4);
+    deposito.castShadow=true;grupo.add(deposito);
+    grupo.add(caja(MAT.metal,1.7,0.5,1.7,-ancho/4,alto+0.25,-fondo/4));
+  }
+  if(Math.random()<0.7){
+    const graf=rotulo(['NO SALIR','EVACUADOS','¿ALGUIEN?','SIN LUZ','SOS'][entero(0,4)],
+      '#f2e8d8','rgba(0,0,0,0)');
+    graf.material.transparent=true;graf.material.emissiveIntensity=0;
+    graf.scale.setScalar(0.55);graf.rotation.z=aleatorio(-0.06,0.06);
+    graf.position.set(aleatorio(-ancho/4,ancho/4),1.5,fondo/2+0.1);grupo.add(graf);
+  }
   // Puerta y escalón
   const puerta=caja(new THREE.MeshStandardMaterial({color:0x3a2c20,roughness:.85}),
     tipo==='supermercado'?4.6:1.5,2.5,0.16,0,1.25,fondo/2+0.06);
@@ -622,7 +667,20 @@ function coche(x,z,rotY,color){
     const llanta=new THREE.Mesh(geoLlantas,MAT.metal);
     llanta.rotation.x=Math.PI/2;llanta.position.set(px,0.37,pz);g.add(llanta);
   }
-  if(Math.random()<0.4){g.rotation.z=aleatorio(-0.05,0.05);g.position.y=0.1;} // coche tocado
+  // Daños de abandono: puerta abierta, parabrisas roto, rueda pinchada, polvo
+  if(Math.random()<0.55){
+    const puertaAbierta=caja(pintura,1.05,0.62,0.07,0.55,0.78,1.35);
+    puertaAbierta.rotation.y=-0.95;g.add(puertaAbierta);
+    g.add(caja(MAT.cristal,0.9,0.42,0.05,0.55,1.28,1.28));
+  }
+  if(Math.random()<0.5){
+    const roto=new THREE.Mesh(new THREE.PlaneGeometry(0.85,0.5),
+      new THREE.MeshStandardMaterial({color:0xdfeaf0,transparent:true,opacity:.55,roughness:.2}));
+    roto.position.set(0.92,1.3,0.2);roto.rotation.y=Math.PI/2.6;g.add(roto);
+  }
+  if(Math.random()<0.45){g.rotation.z=aleatorio(-0.045,0.045);g.position.y=-0.06;} // rueda pinchada
+  g.add(caja(new THREE.MeshStandardMaterial({color:0xb8a678,roughness:1,transparent:true,opacity:.5}),
+    2.2,0.04,1.7,-0.18,1.71,0)); // polvo y hojas sobre el techo
   g.position.x=x;g.position.z=z;
   g.position.y+=alturaTerreno(x,z);
   g.rotation.y=rotY;
@@ -687,7 +745,7 @@ for(let i=0;i<16;i++){                                // coches en la carretera
 // Aceras/plaza clara y pasos de cebra: pueblo legible estilo Last Day on Earth
 for(const pueblo of PUEBLOS){
   const plaza=new THREE.Mesh(new THREE.CircleGeometry(pueblo.radio*0.52,36),
-    new THREE.MeshStandardMaterial({color:0xcfc4a8,roughness:1}));
+    new THREE.MeshStandardMaterial({color:0xb3a37f,roughness:1}));
   plaza.rotation.x=-Math.PI/2;
   plaza.position.set(pueblo.x,alturaTerreno(pueblo.x,pueblo.z)+0.07,pueblo.z);
   plaza.receiveShadow=true;escena.add(plaza);
@@ -726,6 +784,121 @@ const lucesPueblo=PUEBLOS.map(p=>{
   const luz=new THREE.PointLight(0xffc98a,0,58,1.7);
   luz.position.set(p.x,7,p.z);escena.add(luz);return luz;
 });
+
+
+// ---------- Acabado profesional: aceras, alcantarillas, escombros, naturaleza ----------
+{
+  const matAcera=new THREE.MeshStandardMaterial({color:0xbfb49c,roughness:1});
+  const matBordillo=new THREE.MeshStandardMaterial({color:0x9a917e,roughness:1});
+  // Aceras con bordillo a ambos lados de la carretera principal
+  for(const lado of[-1,1]){
+    for(let x=-310;x<310;x+=10.2){
+      if(PUEBLOS.some(p=>Math.abs(x-p.x)<9&&Math.sign(p.z)===lado))continue; // cruces a pueblos
+      const acera=caja(matAcera,10,0.16,2.6,x+5,0.08,lado*7.1);
+      acera.castShadow=false;escena.add(acera);
+      const bordillo=caja(matBordillo,10,0.22,0.32,x+5,0.11,lado*5.72);
+      bordillo.castShadow=false;escena.add(bordillo);
+    }
+  }
+  // Alcantarillas y tapas de registro en la calzada
+  const geoTapa=new THREE.CylinderGeometry(0.55,0.55,0.05,18);
+  const matTapa=new THREE.MeshStandardMaterial({color:0x4a4d52,roughness:.7,metalness:.5});
+  const tapas=new THREE.InstancedMesh(geoTapa,matTapa,44);
+  const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),
+        v=new THREE.Vector3(),s=new THREE.Vector3(1,1,1);
+  for(let i=0;i<44;i++){
+    v.set(-300+i*14+aleatorio(-3,3),0.1,(i%2?3.6:-3.6)+aleatorio(-0.6,0.6));
+    m4.compose(v,q,s);tapas.setMatrixAt(i,m4);
+  }
+  tapas.receiveShadow=true;escena.add(tapas);
+  // Escombros y hojas: instanciados, repartidos por calles y pueblos
+  const geoEscombro=new THREE.DodecahedronGeometry(0.16,0);
+  const matEscombro=new THREE.MeshStandardMaterial({color:0x8d8574,roughness:1,flatShading:true});
+  const escombros=new THREE.InstancedMesh(geoEscombro,matEscombro,900);
+  for(let i=0;i<900;i++){
+    let x,z;
+    if(i<520){const p=PUEBLOS[entero(0,2)];const a=Math.random()*Math.PI*2,r=aleatorio(4,p.radio);
+      x=p.x+Math.cos(a)*r;z=p.z+Math.sin(a)*r;}
+    else{x=aleatorio(-310,310);z=aleatorio(-9,9);}
+    const esc=aleatorio(0.5,2.4);
+    e.set(Math.random()*3,Math.random()*3,Math.random()*3);q.setFromEuler(e);
+    v.set(x,alturaTerreno(x,z)+0.08,z);s.set(esc,esc*0.55,esc);
+    m4.compose(v,q,s);escombros.setMatrixAt(i,m4);
+  }
+  escombros.castShadow=escombros.receiveShadow=true;escena.add(escombros);
+  const geoHoja=new THREE.PlaneGeometry(0.34,0.24);
+  const matHoja=new THREE.MeshStandardMaterial({color:0xa8732e,roughness:1,side:THREE.DoubleSide});
+  const hojas=new THREE.InstancedMesh(geoHoja,matHoja,700);
+  for(let i=0;i<700;i++){
+    const p=PUEBLOS[entero(0,2)];const a=Math.random()*Math.PI*2,r=aleatorio(2,p.radio*1.05);
+    const x=i<460?p.x+Math.cos(a)*r:aleatorio(-310,310);
+    const z=i<460?p.z+Math.sin(a)*r:aleatorio(-8.5,8.5);
+    e.set(-Math.PI/2+aleatorio(-0.3,0.3),0,Math.random()*Math.PI);q.setFromEuler(e);
+    const esc=aleatorio(0.7,1.7);s.set(esc,esc,esc);
+    v.set(x,alturaTerreno(x,z)+0.12,z);m4.compose(v,q,s);hojas.setMatrixAt(i,m4);
+  }
+  hojas.receiveShadow=true;escena.add(hojas);
+  // Arbustos y flores silvestres por todo el valle
+  const geoArbusto=new THREE.IcosahedronGeometry(0.75,1);
+  const matArbusto=new THREE.MeshStandardMaterial({color:0x4d7a34,roughness:1,flatShading:true});
+  const arbustos=new THREE.InstancedMesh(geoArbusto,matArbusto,420);
+  let puestos=0,intentos=0;
+  while(puestos<420&&intentos<4200){
+    intentos++;
+    const x=aleatorio(-315,315),z=aleatorio(-300,300);
+    if(Math.abs(z)<10)continue;
+    if(PUEBLOS.some(p=>Math.hypot(x-p.x,z-p.z)<p.radio*0.8))continue;
+    const esc=aleatorio(0.6,1.7);
+    e.set(0,Math.random()*Math.PI*2,0);q.setFromEuler(e);
+    v.set(x,alturaTerreno(x,z)+0.42*esc,z);s.set(esc,esc*0.78,esc);
+    m4.compose(v,q,s);arbustos.setMatrixAt(puestos++,m4);
+  }
+  arbustos.count=puestos;arbustos.castShadow=arbustos.receiveShadow=true;escena.add(arbustos);
+  const geoFlor=new THREE.IcosahedronGeometry(0.11,0);
+  const coloresFlor=[0xe85a7a,0xf2c14e,0xffffff,0xb58ae8];
+  for(const color of coloresFlor){
+    const flores=new THREE.InstancedMesh(geoFlor,
+      new THREE.MeshStandardMaterial({color,roughness:.8,flatShading:true}),130);
+    for(let i=0;i<130;i++){
+      const x=aleatorio(-300,300),z=aleatorio(-290,290);
+      const esc=aleatorio(0.8,1.6);s.set(esc,esc,esc);q.identity();
+      v.set(x,alturaTerreno(x,z)+0.3,z);m4.compose(v,q,s);flores.setMatrixAt(i,m4);
+    }
+    escena.add(flores);
+  }
+  // Lago tranquilo con juncos al noroeste, entre el spawn y Villa Esperanza
+  const lago=new THREE.Mesh(new THREE.CircleGeometry(17,36),
+    new THREE.MeshStandardMaterial({color:0x3d8ab5,roughness:.12,metalness:.35,
+      transparent:true,opacity:.92}));
+  lago.rotation.x=-Math.PI/2;lago.scale.set(1.35,0.8,1);
+  lago.position.set(-196,alturaTerreno(-196,96)+0.35,96);escena.add(lago);
+  const matJunco=new THREE.MeshStandardMaterial({color:0x5a7a3a,roughness:1});
+  for(let i=0;i<70;i++){
+    const a=Math.random()*Math.PI*2;
+    const x=-196+Math.cos(a)*22.5,z=96+Math.sin(a)*13.5;
+    const junco=new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.05,aleatorio(1.1,1.9),5),matJunco);
+    junco.position.set(x,alturaTerreno(x,z)+0.7,z);
+    junco.rotation.z=aleatorio(-0.14,0.14);escena.add(junco);
+  }
+  // Carteles caídos y bidones en las entradas de los pueblos
+  for(const p of PUEBLOS){
+    const cartel=rotulo(p.nombre.toUpperCase(),'#ffffff','#2e5a3a');
+    cartel.scale.setScalar(0.8);
+    const cx=p.x-11,cz=p.z+(p.z>0?-p.radio*0.8:p.radio*0.8);
+    cartel.position.set(cx,alturaTerreno(cx,cz)+1.7,cz);
+    cartel.rotation.z=0.14;escena.add(cartel);
+    const poste=new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.07,2.6,8),MAT.metal);
+    poste.position.set(cx-1.6,alturaTerreno(cx,cz)+1.1,cz);poste.rotation.z=0.22;escena.add(poste);
+    for(let b=0;b<4;b++){
+      const bidon=new THREE.Mesh(new THREE.CylinderGeometry(0.42,0.42,1.05,14),
+        new THREE.MeshStandardMaterial({color:[0x2e6b8a,0xb3541e,0x5a6b4a,0x8a8f96][b],roughness:.6,metalness:.35}));
+      const bx=p.x+aleatorio(-p.radio,p.radio)*0.7,bz=p.z+aleatorio(-p.radio,p.radio)*0.7;
+      bidon.position.set(bx,alturaTerreno(bx,bz)+0.53,bz);
+      if(b===3){bidon.rotation.z=Math.PI/2;bidon.position.y-=0.1;} // uno volcado
+      bidon.castShadow=bidon.receiveShadow=true;escena.add(bidon);
+    }
+  }
+}
 
 // ---------- Bosque y rocas (instanciados) ----------
 const posicionesArboles=[];
@@ -1180,6 +1353,18 @@ function humanoide(opciones={}){
     }
   }
   if(zombi){cabeza.rotation.z=0.16;cabeza.rotation.x=0.14;}
+  // Sombra de contacto suave bajo los pies
+  const sombraContacto=new THREE.Mesh(new THREE.CircleGeometry(0.42*corp,20),
+    new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:0.32,depthWrite:false}));
+  sombraContacto.rotation.x=-Math.PI/2;sombraContacto.position.y=0.02;g.add(sombraContacto);
+  if(!zombi){ // pañuelo al cuello y guantes: equipo de superviviente
+    torso.add(pieza(new THREE.TorusGeometry(0.11,0.035,8,16),
+      matTela(0xb3541e,1),0,0.6,0.01)).children;
+    torso.children[torso.children.length-1].rotation.x=Math.PI/2.15;
+  }else{ // jirón de ropa colgando y mancha grande en la espalda
+    const jiron=cajaRedondeada(0.16,0.34,0.02,matTela(a.camisa,9),0.14,0.12,0.17);
+    jiron.rotation.z=0.3;torso.add(jiron);
+  }
   g.scale.setScalar(altura/1.76);
   return {grupo:g,extremidades,cabeza,torso,rol,zombi,altura,
     manoDer:extremidades.codoDer,manoIzq:extremidades.codoIzq};
@@ -1198,7 +1383,7 @@ function animarHumanoide(h,velocidad,tiempo,atacando=0,arma=null){
   if(h.torso){
     h.torso.rotation.x=(h.zombi?0.22:corriendo?0.16:0.04)*Math.min(amplitud+0.35,1);
     h.torso.rotation.y=paso*0.09*amplitud;
-    h.torso.position.y=0.86+Math.abs(paso2)*0.035*amplitud;
+    h.torso.position.y=0.86+Math.abs(paso2)*0.035*amplitud+(amplitud<0.08?Math.sin(tiempo*1.7)*0.008:0);
   }
   if(h.cabeza&&!h.zombi)h.cabeza.rotation.y=-paso*0.06*amplitud;
   if(h.zombi){
@@ -1621,6 +1806,30 @@ async function sustituirEdificios(){
           const matCruz=new THREE.MeshStandardMaterial({color:0x2e9a5a,roughness:.6,emissive:0x1d7a44,emissiveIntensity:.4});
           contenedor.add(caja(matCruz,0.55,1.9,0.2,anchoB/2-1.2,cajaB.max.y+1.0,0));
           contenedor.add(caja(matCruz,1.6,0.55,0.2,anchoB/2-1.2,cajaB.max.y+1.0,0));
+        }
+        // Escaparate con interior visible en edificios clave
+        if(['supermercado','farmacia','bar'].includes(edificio.tipo)){
+          const anchoEsc=Math.min(anchoB*0.74,10.5);
+          contenedor.add(caja(new THREE.MeshStandardMaterial({color:0x2a241c,roughness:.95}),
+            anchoEsc,2.7,0.5,0,1.42,frenteB+0.12));
+          const coloresProd=[0xe85a4a,0xf2c14e,0x5aa65a,0x4a7ab5,0xe8e2d4,0xd96a3a];
+          for(let est=0;est<3;est++){
+            const ex=-anchoEsc/2+1.6+est*(anchoEsc-3.2)/2;
+            contenedor.add(caja(new THREE.MeshStandardMaterial({color:0x8a8f96,roughness:.6,metalness:.4}),
+              2.2,2.1,0.35,ex,1.25,frenteB+0.34));
+            for(let fila=0;fila<3;fila++)for(let prod=0;prod<5;prod++)
+              contenedor.add(caja(new THREE.MeshStandardMaterial(
+                {color:coloresProd[(est*7+fila*3+prod)%6],roughness:.8}),
+                0.3,0.42,0.3,ex-0.85+prod*0.42,0.62+fila*0.62,frenteB+0.57));
+          }
+          contenedor.add(caja(MAT.madera,anchoEsc*0.5,0.95,0.7,anchoEsc*0.18,0.48,frenteB+0.8));
+          const cristalEsc=new THREE.Mesh(new THREE.PlaneGeometry(anchoEsc,2.7),
+            new THREE.MeshStandardMaterial({color:0xbfe0ea,transparent:true,opacity:0.16,
+              roughness:.08,metalness:.3,emissive:0xffd9a0,emissiveIntensity:0.14}));
+          cristalEsc.position.set(0,1.42,frenteB+1.02);contenedor.add(cristalEsc);
+          for(let m=0;m<=4;m++)
+            contenedor.add(caja(MAT.blanco,0.12,2.8,0.12,-anchoEsc/2+m*anchoEsc/4,1.42,frenteB+1.02));
+          contenedor.add(caja(MAT.blanco,anchoEsc+0.2,0.14,0.14,0,2.85,frenteB+1.02));
         }
         // Enredadera en una esquina
         const matHoja=new THREE.MeshStandardMaterial({color:0x4d8a3a,roughness:1,flatShading:true});
