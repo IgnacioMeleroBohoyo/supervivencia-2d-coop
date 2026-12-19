@@ -495,11 +495,11 @@ renderer.shadowMap.enabled=true;
 renderer.shadowMap.autoUpdate=false; // se pide a media frecuencia en el bucle
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure=1.24;
+renderer.toneMappingExposure=1.16;
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 
 const escena=new THREE.Scene();
-escena.fog=new THREE.FogExp2(0xaeb8a8,0.00205);
+escena.fog=new THREE.FogExp2(0xa8b0a2,0.00225);
 const camara=new THREE.PerspectiveCamera(58,innerWidth/innerHeight,0.1,1400);
 addEventListener('resize',()=>{
   camara.aspect=innerWidth/innerHeight;camara.updateProjectionMatrix();
@@ -615,6 +615,22 @@ function normalDesde(textura,fuerza=2.2){
 function conRelieve(mat,textura,fuerza=2.2,escala=.55){
   mat.normalMap=normalDesde(textura,fuerza);
   mat.normalScale=new THREE.Vector2(escala,escala);return mat;
+}
+// Deforma una geometria con ruido determinista por posicion: copas, arbustos
+// y rocas dejan de ser esferas/conos perfectos sin gastar mas triangulos.
+function geometriaIrregular(geo,amp=0.28,semilla=7){
+  const pos=geo.attributes.position;
+  const ruido=(x,y,z)=>{const v=Math.sin(x*12.9898+y*78.233+z*37.719+semilla*17.17)*43758.5453;
+    return (v-Math.floor(v))*2-1;};
+  for(let i=0;i<pos.count;i++){
+    const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
+    const r=Math.hypot(x,z);
+    const n=ruido(Math.round(x*4)/4,Math.round(y*4)/4,Math.round(z*4)/4);
+    const n2=ruido(Math.round(z*5)/5+9,Math.round(x*5)/5,Math.round(y*5)/5);
+    if(r>0.001){const f=1+n*amp;pos.setX(i,x*f);pos.setZ(i,z*f);}
+    pos.setY(i,y+n2*amp*Math.max(0.25,Math.abs(y))*0.55);
+  }
+  geo.computeVertexNormals();return geo;
 }
 // Reflejo ambiental barato (cielo/suelo/sol) para cristal, metal y pintura
 const texEntorno=(()=>{const c=document.createElement('canvas');c.width=256;c.height=128;
@@ -755,13 +771,16 @@ function texFollaje(base,claro,oscuro,semilla){return texturaLocal(512,semilla,(
   for(let i=0;i<15000;i++){const x=rnd()*t,y=rnd()*t;
     g.strokeStyle=rnd()<.5?claro:oscuro;g.globalAlpha=.35+rnd()*.6;g.lineWidth=1+rnd()*1.8;
     g.beginPath();g.moveTo(x,y);g.lineTo(x+(rnd()-.5)*12,y+4+rnd()*13);g.stroke();}
-  g.globalAlpha=1;granoTextura(g,t,semilla+1,{n:4500,manchas:30});
+  for(let i=0;i<3400;i++){const x=rnd()*t,y=rnd()*t,r=3+rnd()*9;
+    g.fillStyle=rnd()<.46?oscuro:(rnd()<.72?base:claro);g.globalAlpha=.34+rnd()*.5;
+    g.beginPath();g.ellipse(x,y,r,r*(.38+rnd()*.4),rnd()*3,0,7);g.fill();}
+  g.globalAlpha=1;granoTextura(g,t,semilla+1,{n:6500,manchas:42});
 },3,3);}
-const texPino=texFollaje('#31543a','#527a52','#1e3526',2101);
-const texRoble=texFollaje('#4d6f3e','#71945a','#30482a',2201);
+const texPino=texFollaje('#3d6547','#6b9168','#29452f',2101);
+const texRoble=texFollaje('#5d7f4c','#8aa86e','#3d5a34',2201);
 const MAT={
   hierba:new THREE.MeshStandardMaterial({map:texHierba,roughness:1}),
-  asfalto:new THREE.MeshStandardMaterial({map:texAsfalto,roughness:.95}),
+  asfalto:new THREE.MeshStandardMaterial({map:texAsfalto,color:0xbfc0ba,roughness:.66,metalness:.08,envMap:texEntorno,envMapIntensity:.32}),
   ladrillo:new THREE.MeshStandardMaterial({map:texLadrillo('#8a4a3a','#cbb9a4'),roughness:.92}),
   ladrilloGris:new THREE.MeshStandardMaterial({map:texLadrillo('#7d7a74','#b8b2a4'),roughness:.92}),
   hormigon:new THREE.MeshStandardMaterial({map:texHormigon('#a49d90'),roughness:.95}),
@@ -770,8 +789,8 @@ const MAT={
   tejado:new THREE.MeshStandardMaterial({map:texTejado,roughness:.9}),
   madera:new THREE.MeshStandardMaterial({map:texMadera,roughness:.9}),
   tronco:new THREE.MeshStandardMaterial({map:texCorteza,color:0xe2d4c2,roughness:1}),
-  pino:new THREE.MeshStandardMaterial({map:texPino,color:0xdde6d8,roughness:1}),
-  roble:new THREE.MeshStandardMaterial({map:texRoble,color:0xe2e8d8,roughness:1}),
+  pino:new THREE.MeshStandardMaterial({map:texPino,color:0xe6ecdf,roughness:1,flatShading:true}),
+  roble:new THREE.MeshStandardMaterial({map:texRoble,color:0xe9efe0,roughness:1,flatShading:true}),
   roca:new THREE.MeshStandardMaterial({map:texRoca,color:0xe4e0d6,roughness:1,flatShading:true}),
   cristal:new THREE.MeshStandardMaterial({color:0x18242e,roughness:.08,metalness:.82,
     envMap:texEntorno,envMapIntensity:.85}),
@@ -1324,8 +1343,8 @@ const lucesPueblo=PUEBLOS.map(p=>{
   }
   hojas.receiveShadow=true;escena.add(hojas);
   // Arbustos y flores silvestres por todo el valle
-  const geoArbusto=new THREE.IcosahedronGeometry(0.75,1);
-  const matArbusto=new THREE.MeshStandardMaterial({color:0x4d7a34,roughness:1,flatShading:true});
+  const geoArbusto=geometriaIrregular(new THREE.IcosahedronGeometry(0.75,1),.42,31);
+  const matArbusto=conRelieve(new THREE.MeshStandardMaterial({map:texRoble,color:0xdde6d2,roughness:1,flatShading:true}),texRoble,2,.45);
   const arbustos=new THREE.InstancedMesh(geoArbusto,matArbusto,760);
   let puestos=0,intentos=0;
   while(puestos<760&&intentos<9000){
@@ -1335,7 +1354,7 @@ const lucesPueblo=PUEBLOS.map(p=>{
     if(PUEBLOS.some(p=>Math.hypot(x-p.x,z-p.z)<p.radio*0.8))continue;
     const esc=aleatorio(0.6,1.7);
     e.set(0,Math.random()*Math.PI*2,0);q.setFromEuler(e);
-    v.set(x,alturaTerreno(x,z)+0.42*esc,z);s.set(esc,esc*0.78,esc);
+    v.set(x,alturaTerreno(x,z)+0.42*esc,z);s.set(esc*aleatorio(.78,1.42),esc*aleatorio(.58,.92),esc*aleatorio(.78,1.35));
     m4.compose(v,q,s);arbustos.setMatrixAt(puestos++,m4);
   }
   arbustos.count=puestos;arbustos.castShadow=arbustos.receiveShadow=true;escena.add(arbustos);
@@ -1398,13 +1417,31 @@ const lucesPueblo=PUEBLOS.map(p=>{
 const posicionesArboles=[];
 {
   const N=3950;
-  const geoTronco=new THREE.CylinderGeometry(0.22,0.38,2.6,7);
-  const geoPino=new THREE.ConeGeometry(2.1,6.4,8);
-  const geoRoble=new THREE.IcosahedronGeometry(2.5,1);
+  const geoTronco=geometriaIrregular(new THREE.CylinderGeometry(0.17,0.46,2.9,9,3),.16,61);
+  const geoPino=geometriaIrregular(new THREE.ConeGeometry(2.05,6.6,11,5),.34,67);
+  const geoRoble=geometriaIrregular(new THREE.IcosahedronGeometry(2.5,1),.44,71);
   const troncos=new THREE.InstancedMesh(geoTronco,MAT.tronco,N);
   const pinos=new THREE.InstancedMesh(geoPino,MAT.pino,N);
   const robles=new THREE.InstancedMesh(geoRoble,MAT.roble,N);
+  const geoRama=new THREE.CylinderGeometry(0.025,0.085,1,5,1,true);geoRama.translate(0,.5,0);
+  const ramas=new THREE.InstancedMesh(geoRama,MAT.tronco,N*2);
+  const geoRaiz=new THREE.ConeGeometry(0.16,1,6);geoRaiz.translate(0,.5,0);
+  const raices=new THREE.InstancedMesh(geoRaiz,MAT.tronco,N*2);
+  let nRamas=0,nRaices=0,nTarjetas=0;
+  const texCopaAlpha=texturaCanvas(256,(g,t)=>{
+    g.clearRect(0,0,t,t);const rnd=_rngLocal(9101);
+    for(let i=0;i<2100;i++){
+      const a=rnd()*Math.PI*2,r=Math.pow(rnd(),.62)*t*.48;
+      const x=t/2+Math.cos(a)*r,y=t/2+Math.sin(a)*r*.82;
+      g.fillStyle=['#466b3e','#5d8148','#71945a','#38543a','#87a468'][Math.floor(rnd()*5)];
+      g.globalAlpha=.55+rnd()*.45;g.beginPath();
+      g.ellipse(x,y,3+rnd()*8,2+rnd()*5,rnd()*3,0,7);g.fill();}
+    g.globalAlpha=1;});
+  const matCopaAlpha=new THREE.MeshStandardMaterial({map:texCopaAlpha,transparent:true,
+    alphaTest:.34,roughness:1,side:THREE.DoubleSide});
+  const tarjetasCopa=new THREE.InstancedMesh(new THREE.PlaneGeometry(5.4,4.6),matCopaAlpha,N*2);
   troncos.castShadow=pinos.castShadow=robles.castShadow=true;
+  ramas.receiveShadow=raices.receiveShadow=true;
   const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),
         e=new THREE.Euler(),v=new THREE.Vector3(),s=new THREE.Vector3();
   let puestos=0,intentos=0;
@@ -1435,15 +1472,36 @@ const posicionesArboles=[];
     // La otra copa se esconde con escala cero
     s.set(0,0,0);m4.compose(v,q,s);
     (esPino?robles:pinos).setMatrixAt(puestos,m4);
+    // Ramas bajas inclinadas y raices: silueta de arbol real, no de cono
+    for(let rI=0;rI<2;rI++){
+      const ang=e.y+rI*2.45+aleatorio(-.5,.5),tilt=aleatorio(.72,1.12);
+      e.set(Math.sin(ang)*tilt,ang,Math.cos(ang)*tilt);q.setFromEuler(e);
+      v.set(x,h+(esPino?aleatorio(2.5,3.6):aleatorio(2.2,3.1))*escala,z);
+      s.set(escala,aleatorio(1.5,2.5)*escala,escala);
+      m4.compose(v,q,s);ramas.setMatrixAt(nRamas++,m4);
+      const angR=e.y+rI*3.1+aleatorio(-.4,.4);
+      e.set(Math.sin(angR)*1.28,angR,Math.cos(angR)*1.28);q.setFromEuler(e);
+      v.set(x,h+.1*escala,z);s.set(escala,aleatorio(.8,1.3)*escala,escala);
+      m4.compose(v,q,s);raices.setMatrixAt(nRaices++,m4);
+    }
+    for(let tI=0;tI<2;tI++){ // tarjetas cruzadas: rompen la silueta conica/esferica
+      e.set(aleatorio(-.14,.14),e.y+tI*Math.PI/2+aleatorio(-.3,.3),aleatorio(-.12,.12));
+      q.setFromEuler(e);
+      v.set(x,h+(esPino?5.6:4.9)*escala,z);
+      s.set(escala*(esPino?.82:1.08),escala*(esPino?1.22:.96),escala);
+      m4.compose(v,q,s);tarjetasCopa.setMatrixAt(nTarjetas++,m4);
+    }
+    e.set(0,Math.random()*Math.PI*2,0);
     posicionesArboles.push({x,z,h,escala,esPino,rot:e.y});
     if(Math.abs(x)<395&&Math.abs(z)<395)colisionadores.push({x,z,r:0.55});
     puestos++;
   }
   troncos.count=pinos.count=robles.count=puestos;
-  escena.add(troncos,pinos,robles);
-  window.__bosquePrimitivo=[troncos,pinos,robles];
+  ramas.count=nRamas;raices.count=nRaices;tarjetasCopa.count=nTarjetas;
+  escena.add(troncos,pinos,robles,ramas,raices,tarjetasCopa);
+  window.__bosquePrimitivo=[troncos,pinos,robles,ramas,raices,tarjetasCopa];
 
-  const geoRoca=new THREE.DodecahedronGeometry(1,0);
+  const geoRoca=geometriaIrregular(new THREE.DodecahedronGeometry(1,0),.38,79);
   const rocas=new THREE.InstancedMesh(geoRoca,MAT.roca,460);
   rocas.castShadow=rocas.receiveShadow=true;
   for(let i=0;i<460;i++){
@@ -1451,7 +1509,7 @@ const posicionesArboles=[];
     if(dIsla(x,z)>0.97){x*=0.68;z*=0.68;}
     const escala=enZonaCueva(x,z)?0:aleatorio(0.4,2.6);
     e.set(Math.random()*3,Math.random()*3,Math.random()*3);q.setFromEuler(e);
-    v.set(x,alturaTerreno(x,z)+escala*0.3,z);s.set(escala,escala*0.75,escala);
+    v.set(x,alturaTerreno(x,z)+escala*0.3,z);s.set(escala*aleatorio(.72,1.45),escala*aleatorio(.5,.95),escala*aleatorio(.72,1.35));
     m4.compose(v,q,s);rocas.setMatrixAt(i,m4);
   }
   escena.add(rocas);
@@ -1524,7 +1582,7 @@ function registrarVegDensa(malla){window.__vegDensa.push({malla,total:malla.coun
   }
   hierbaAlta.count=puestos;registrarVegDensa(hierbaAlta);
   // Arbustos grandes extra, también dentro de los pueblos
-  const geoArbusto2=new THREE.IcosahedronGeometry(0.95,1);
+  const geoArbusto2=geometriaIrregular(new THREE.IcosahedronGeometry(0.95,1),.46,47);
   const matArbusto2=conRelieve(new THREE.MeshStandardMaterial({map:texRoble,color:0xdde6d2,roughness:1,flatShading:true}),texRoble,2,.45);
   const arbustos2=new THREE.InstancedMesh(geoArbusto2,matArbusto2,1400);
   puestos=0;intentos=0;
@@ -1539,13 +1597,13 @@ function registrarVegDensa(malla){window.__vegDensa.push({malla,total:malla.coun
     if(enZonaCueva(x,z)||enPuerto(x,z))continue;
     const esc=aleatorio(0.6,1.35);
     e.set(0,Math.random()*Math.PI*2,0);q.setFromEuler(e);
-    v.set(x,alturaTerreno(x,z)+0.55*esc,z);s.set(esc,esc*0.8,esc);
+    v.set(x,alturaTerreno(x,z)+0.55*esc,z);s.set(esc*aleatorio(.8,1.5),esc*aleatorio(.58,.95),esc*aleatorio(.8,1.4));
     m4.compose(v,q,s);arbustos2.setMatrixAt(puestos++,m4);
   }
   arbustos2.count=puestos;arbustos2.castShadow=arbustos2.receiveShadow=true;
   registrarVegDensa(arbustos2);
   // Enredaderas trepando por fachadas y postes: bolas de hoja aplastadas
-  const geoEnred=new THREE.IcosahedronGeometry(0.4,1);
+  const geoEnred=geometriaIrregular(new THREE.IcosahedronGeometry(0.4,1),.5,53);
   const matEnred=conRelieve(new THREE.MeshStandardMaterial({map:texPino,color:0xd6e2ce,roughness:1,flatShading:true}),texPino,2,.45);
   const enredaderas=new THREE.InstancedMesh(geoEnred,matEnred,1500);
   puestos=0;
@@ -1979,7 +2037,7 @@ function texturaTela(color,manchas=0){
 }
 function matTela(color,manchas=0){
   const tex=texturaTela(color,manchas);
-  return conRelieve(new THREE.MeshStandardMaterial({map:tex,roughness:.94}),tex,1.6,.38);
+  return conRelieve(new THREE.MeshStandardMaterial({map:tex,color:0xd9d3c8,roughness:.96}),tex,1.7,.42);
 }
 function matColor(color,roughness=.8){
   return new THREE.MeshStandardMaterial({color,roughness});
@@ -2040,7 +2098,7 @@ function humanoide(opciones={}){
   const zombi=!!a.zombi;
   const g=new THREE.Group();
   const texPiel=texturaTela(a.piel,zombi?8:1);
-  const matPiel=conRelieve(new THREE.MeshStandardMaterial({map:texPiel,roughness:zombi?.78:.62}),texPiel,1.25,.3);
+  const matPiel=conRelieve(new THREE.MeshStandardMaterial({map:texPiel,color:zombi?0xcac2ae:0xe2d6c8,roughness:zombi?.72:.58}),texPiel,1.35,.34);
   const matCamisa=matTela(a.camisa,zombi?7:1);
   const matPantalon=matTela(a.pantalon,zombi?5:1);
   const matPelo=matTela(a.pelo,zombi?5:1);
@@ -2048,11 +2106,13 @@ function humanoide(opciones={}){
   const extremidades={};
   for(const [nombre,lado] of [['piernaIzq',-1],['piernaDer',1]]){
     const cadera=new THREE.Group();cadera.position.set(lado*0.11*corp,0.86,0);
-    const muslo=pieza(new THREE.CylinderGeometry(0.085*corp,0.07*corp,0.44,10),
+    const muslo=pieza(new THREE.CylinderGeometry(0.078*corp,0.062*corp,0.44,12),
       matPantalon,0,-0.22,0);
     cadera.add(muslo);
     const rodilla=new THREE.Group();rodilla.position.y=-0.44;
-    const espinilla=pieza(new THREE.CylinderGeometry(0.062*corp,0.05*corp,0.4,10),
+    const rodillaEsfera=pieza(new THREE.SphereGeometry(0.064*corp,11,9),matPantalon,0,0,0.012);
+    rodillaEsfera.scale.set(.95,1.05,.9);rodilla.add(rodillaEsfera);
+    const espinilla=pieza(new THREE.CylinderGeometry(0.056*corp,0.044*corp,0.4,12),
       zombi&&lado>0?matPiel:matPantalon,0,-0.2,0); // una pernera rota en zombis
     rodilla.add(espinilla);
     const zapato=cajaRedondeada(0.11,0.08,0.27,matColor(a.calzado,.85),0,-0.42,0.05);
@@ -2065,8 +2125,8 @@ function humanoide(opciones={}){
   }
   // --- Torso en capas: camiseta, chaqueta abierta, cinturón ---
   const torso=new THREE.Group();torso.position.y=0.86;g.add(torso);
-  const pecho=pieza(new THREE.CylinderGeometry(0.21*corp,0.17*corp,0.58,14),matCamisa,0,0.3,0);
-  pecho.scale.z=0.72;torso.add(pecho);
+  const pecho=pieza(new THREE.CylinderGeometry(0.195*corp,0.155*corp,0.58,16),matCamisa,0,0.3,0);
+  pecho.scale.z=0.68;torso.add(pecho);
   if(a.franja){ // franja deportiva del corredor
     const franja=pieza(new THREE.CylinderGeometry(0.215*corp,0.2*corp,0.1,14),
       matColor(a.franja,.85),0,0.42,0);
@@ -2157,11 +2217,16 @@ function humanoide(opciones={}){
   for(const [nombre,lado] of [['brazoIzq',-1],['brazoDer',1]]){
     const hombro=new THREE.Group();hombro.position.set(lado*0.26*corp,0.52,0);
     torso.add(hombro);
-    const manga=pieza(new THREE.CylinderGeometry(0.075*corp,0.065*corp,0.3,10),
+    const manga=pieza(new THREE.CylinderGeometry(0.068*corp,0.058*corp,0.3,12),
       a.chaqueta?matTela(a.chaqueta,zombi?5:1):matCamisa,0,-0.15,0);
     hombro.add(manga);
+    const hombroEsfera=pieza(new THREE.SphereGeometry(0.082*corp,12,10),
+      a.chaqueta?matTela(a.chaqueta,zombi?5:1):matCamisa,0,-0.02,0);
+    hombroEsfera.scale.set(1,0.92,0.95);hombro.add(hombroEsfera);
     const codo=new THREE.Group();codo.position.y=a.acechador?-0.4:-0.3;hombro.add(codo);
-    const antebrazo=pieza(new THREE.CylinderGeometry(0.055*corp,0.045*corp,a.acechador?0.4:0.28,10),
+    const codoEsfera=pieza(new THREE.SphereGeometry(0.052*corp,10,8),matPiel,0,0,0);
+    codoEsfera.scale.set(.92,1,.92);codo.add(codoEsfera);
+    const antebrazo=pieza(new THREE.CylinderGeometry(0.05*corp,0.04*corp,a.acechador?0.4:0.28,12),
       zombi||!a.chaqueta?matPiel:(a.chaqueta?matTela(a.chaqueta,1):matPiel),0,-0.14,0);
     codo.add(antebrazo);
     const mano=pieza(new THREE.SphereGeometry(0.06,10,8),matPiel,0,-0.31,0.01);
@@ -2180,8 +2245,8 @@ function humanoide(opciones={}){
   // --- Cabeza: cuello, cráneo, cara, pelo o gorra/casco ---
   const cabeza=new THREE.Group();cabeza.position.y=0.62;torso.add(cabeza);
   cabeza.add(pieza(new THREE.CylinderGeometry(0.055,0.065,0.12,10),matPiel,0,0.02,0));
-  const craneo=pieza(new THREE.SphereGeometry(0.145,20,16),matPiel,0,0.2,0);
-  craneo.scale.set(0.92,1.08,0.98);cabeza.add(craneo);
+  const craneo=pieza(new THREE.SphereGeometry(0.134,22,17),matPiel,0,0.2,0);
+  craneo.scale.set(0.9,1.13,0.97);cabeza.add(craneo);
   const mandibula=pieza(new THREE.SphereGeometry(0.1,14,10),matPiel,0,0.1,0.045);
   mandibula.scale.set(0.9,0.75,0.9);cabeza.add(mandibula);
   cabeza.add(pieza(new THREE.ConeGeometry(0.028,0.07,8),matPiel,0,0.18,0.145))
@@ -2192,7 +2257,7 @@ function humanoide(opciones={}){
       matColor(zombi?0xd8c9a8:0xf2eee4,.35),lado*0.055,0.23,0.118);
     blancoOjo.scale.set(1,0.82,0.55);cabeza.add(blancoOjo);
     const ojo=pieza(new THREE.SphereGeometry(zombi?0.02:0.013,10,8),
-      zombi?new THREE.MeshStandardMaterial({color:0xff2a18,emissive:0xff1a08,emissiveIntensity:2.4})
+      zombi?new THREE.MeshStandardMaterial({color:0xff2a18,emissive:0xff1a08,emissiveIntensity:1.15})
            :matColor(0x241a12,.3),lado*0.055,0.23,0.14);
     cabeza.add(ojo);
     cabeza.add(cajaRedondeada(0.045,0.012,0.012,matColor(0x8a6a52,.8),
@@ -5629,13 +5694,13 @@ const lluviaPuntos=new THREE.Points(geoLluvia,new THREE.PointsMaterial({color:0x
 lluviaPuntos.frustumCulled=false;lluviaPuntos.visible=false;escena.add(lluviaPuntos);
 let lloviendo=false,proximoClima=performance.now()/1000+aleatorio(90,190);
 // Charcos reflectantes simples en pueblos y carretera
-for(let i=0;i<42;i++){
+for(let i=0;i<18;i++){
   const pueblo=PUEBLOS[entero(0,2)];
   const x=Math.random()<0.5?aleatorio(-385,385):pueblo.x+aleatorio(-pueblo.radio,pueblo.radio);
   const z=Math.random()<0.5?aleatorio(-4.5,4.5):pueblo.z+aleatorio(-pueblo.radio,pueblo.radio);
-  const radioCh=aleatorio(1.1,2.7);
+  const radioCh=aleatorio(0.5,1.3);
   const charco=new THREE.Mesh(new THREE.CircleGeometry(radioCh,18),
-    new THREE.MeshStandardMaterial({color:0x334e58,roughness:0.04,metalness:0.35,
+    new THREE.MeshStandardMaterial({color:0x2e3d3a,roughness:0.06,metalness:0.25,
       transparent:true,opacity:0.84,depthWrite:false,envMap:texEntorno,envMapIntensity:.8,
       polygonOffset:true,polygonOffsetFactor:-2}));
   charco.rotation.x=-Math.PI/2;charco.renderOrder=3;
@@ -6999,8 +7064,8 @@ function actualizarGraficosVivos(dt,tiempo,esNoche){
 }
 // ---------- Ciudad verde postapocalíptica (referencia The Last of Us) ----------
 // Ciudad Portuaria y Periferia invadidas por la vegetación: ladrillo alto,
-// hiedra, ventanas rotas/tapiadas, toldos, calles inundadas con coches
-// sumergidos, autopista elevada colapsada con puente de arco y edificio
+// hiedra, ventanas rotas/tapiadas, toldos, calles de asfalto mojado sin
+// inundacion, autopista elevada colapsada con puente de arco y edificio
 // emblemático de cúpula dorada. Todo propio en código, instanciado y
 // troceado por celdas (culling existente), sin luces nuevas. Posiciones
 // fijas con la semilla del mundo: igual para anfitrión e invitados.
@@ -7190,7 +7255,44 @@ function actualizarGraficosVivos(dt,tiempo,esNoche){
     grupoUrbano.add(toldos);
   }
 
-  // --- Calles verdes: hierba alta urbana, charcos e inundación parcial ---
+  { // Balcones, aires acondicionados y bajantes: fachadas con relieve real
+    const balcones=new THREE.InstancedMesh(new THREE.BoxGeometry(2.5,.18,1.05),
+      matHormigonViejo,520);
+    const barandillas=new THREE.InstancedMesh(new THREE.BoxGeometry(2.5,.72,.07),
+      new THREE.MeshStandardMaterial({color:0x2c2e30,roughness:.62,metalness:.55}),520);
+    const aires=new THREE.InstancedMesh(new THREE.BoxGeometry(.92,.68,.42),
+      new THREE.MeshStandardMaterial({map:texMetalOxido,color:0xcacfc8,roughness:.68,metalness:.35}),520);
+    const bajantes=new THREE.InstancedMesh(new THREE.CylinderGeometry(.07,.07,1,7),
+      new THREE.MeshStandardMaterial({color:0x4a4238,roughness:.78,metalness:.3}),320);
+    let nb=0,na=0,ntub=0;
+    for(const f of fachadas){
+      const plantas=Math.max(1,Math.floor(f.alto/3.1));
+      for(let planta=1;planta<plantas;planta++){
+        if(Math.random()<.42||nb>=520)continue;
+        const lx=aleatorio(-f.ancho/2+1.6,f.ancho/2-1.6),y=1.55+planta*3.1;
+        const p=enFachada(f,lx,y,1,.62);
+        poner(balcones,nb,p.x,p.y,p.z,f.rotY,aleatorio(.8,1.25),1,1);
+        const pb=enFachada(f,lx,y+.42,1,1.12);
+        poner(barandillas,nb,pb.x,pb.y,pb.z,f.rotY,aleatorio(.8,1.25),1,1);
+        nb++;
+        if(Math.random()<.72&&na<520){
+          const pa=enFachada(f,lx+aleatorio(-2.4,2.4),y+1.15,1,.34);
+          poner(aires,na++,pa.x,pa.y,pa.z,f.rotY,aleatorio(.85,1.2),1,1,0,aleatorio(-.04,.04));
+        }
+      }
+      if(ntub<320&&Math.random()<.82){
+        const lx=aleatorio(-f.ancho/2+.5,f.ancho/2-.5);
+        const p=enFachada(f,lx,f.alto/2,1,.3);
+        poner(bajantes,ntub++,p.x,p.y,p.z,f.rotY,1,Math.max(2,f.alto),1);
+      }
+    }
+    balcones.count=barandillas.count=nb;aires.count=na;bajantes.count=ntub;
+    balcones.castShadow=aires.castShadow=true;
+    grupoUrbano.add(balcones,barandillas,aires,bajantes);
+    conteos.balcones=nb;conteos.aires=na;conteos.bajantes=ntub;
+  }
+
+  // --- Calles verdes: hierba alta urbana y asfalto mojado, sin inundacion ---
   {
     const texHierbaUrbana=texturaCanvas(128,(g,t)=>{
       g.clearRect(0,0,t,t);
@@ -7229,13 +7331,11 @@ function actualizarGraficosVivos(dt,tiempo,esNoche){
     hierba.count=n;conteos.hierbaUrbana=n;
     registrarVegDensa(hierba);
   }
-  const matAguaUrbana=new THREE.MeshPhysicalMaterial({color:0x38544a,roughness:.04,
-    clearcoat:1,transparent:true,opacity:.84,depthWrite:false,
-    envMap:texEntorno,envMapIntensity:.85,polygonOffset:true,polygonOffsetFactor:-2});
-  { // Charcos e inundación: láminas reflectantes sobre calles y plazas.
-    // Geometria horizontal de origen: rotar solo en Y (con Euler X+Y los
-    // discos quedaban inclinados, mitad enterrados y con z-fighting).
-    const MAX=520;
+  const matAguaUrbana=new THREE.MeshPhysicalMaterial({color:0x2e3d3a,roughness:.06,
+    clearcoat:.7,transparent:true,opacity:.72,depthWrite:false,
+    envMap:texEntorno,envMapIntensity:.65,polygonOffset:true,polygonOffsetFactor:-2});
+  { // Sin zonas inundadas: solo charcos pequenos en baches del asfalto mojado.
+    const MAX=110;
     const geoCharco=new THREE.CircleGeometry(1,22);geoCharco.rotateX(-Math.PI/2);
     const charcos=new THREE.InstancedMesh(geoCharco,matAguaUrbana,MAX);
     charcos.renderOrder=3;
@@ -7248,24 +7348,15 @@ function actualizarGraficosVivos(dt,tiempo,esNoche){
       poner(charcos,n,x,y,z,Math.random()*Math.PI,rx,1,rz);
       n++;
     };
-    // Inundación parcial de Ciudad Portuaria (láminas grandes encadenadas)
-    for(let i=0;i<46;i++){
-      const a=Math.random()*Math.PI*2,r=Math.sqrt(Math.random())*58;
-      charco(30+Math.cos(a)*r,82+Math.sin(a)*r*.8,aleatorio(3.5,8),aleatorio(2.4,5.5));
-    }
-    for(let i=0;i<26;i++){ // Periferia
-      const a=Math.random()*Math.PI*2,r=Math.sqrt(Math.random())*52;
-      charco(-150+Math.cos(a)*r,-55+Math.sin(a)*r,aleatorio(3,7),aleatorio(2,4.5));
-    }
-    for(let i=0;i<150;i++)charco(aleatorio(-385,385),aleatorio(-5.5,5.5),aleatorio(1.6,5),aleatorio(1,3));
-    for(let i=0;i<120;i++){const zona=zonasUrbanas[entero(0,1)];
+    for(let i=0;i<34;i++)charco(aleatorio(-385,385),aleatorio(-5.5,5.5),aleatorio(.55,1.45),aleatorio(.35,.85));
+    for(let i=0;i<52;i++){const zona=zonasUrbanas[entero(0,1)];
       const a=Math.random()*Math.PI*2,r=Math.sqrt(Math.random())*zona.radio*.9;
-      charco(zona.x+Math.cos(a)*r,zona.z+Math.sin(a)*r,aleatorio(1.4,4.6),aleatorio(1,3));}
+      charco(zona.x+Math.cos(a)*r,zona.z+Math.sin(a)*r,aleatorio(.5,1.35),aleatorio(.32,.8));}
     charcos.count=n;charcos.receiveShadow=false;conteos.charcos=n;
     grupoUrbano.add(charcos);
   }
 
-  // --- Coches abandonados en fila, volcados y sumergidos (instanciados) ---
+  // --- Coches abandonados en fila y volcados, con piezas (instanciados) ---
   {
     const coches=[];
     const fila=(x0,z0,dx,dz,n,rotBase,hundido)=>{
@@ -7273,14 +7364,14 @@ function actualizarGraficosVivos(dt,tiempo,esNoche){
         const x=x0+dx*i+aleatorio(-1.2,1.2),z=z0+dz*i+aleatorio(-1.2,1.2);
         if(Math.hypot(x-SPAWN.x,z-SPAWN.z)<24)continue;
         coches.push({x,z,rotY:rotBase+aleatorio(-.35,.35),
-          hundido:hundido?aleatorio(.1,.34):aleatorio(0,.08),
+          hundido:aleatorio(0,.035),
           volcado:Math.random()<.16,
           color:[0x8a8d90,0x5a6b7d,0x7d3a32,0x3d4a42,0xa89a7d,0x2e3438,0x6b7d8a][entero(0,6)]});
       }
     };
-    fila(-6,52,6.4,2.2,9,Math.PI/2,true);        // calle inundada Ciudad
-    fila(52,34,-2.4,6.2,8,0,true);
-    fila(-34,96,6.8,-1.4,8,Math.PI/2,true);
+    fila(-6,52,6.4,2.2,9,Math.PI/2,false);       // calle Ciudad, asfalto mojado
+    fila(52,34,-2.4,6.2,8,0,false);
+    fila(-34,96,6.8,-1.4,8,Math.PI/2,false);
     fila(-196,-34,6.2,2.6,8,Math.PI/2,false);    // Periferia
     fila(-118,-84,-2,6.4,7,0,false);
     fila(-262,3.2,7.4,.4,10,Math.PI/2,false);    // atasco carretera oeste
@@ -7294,7 +7385,13 @@ function actualizarGraficosVivos(dt,tiempo,esNoche){
       conRelieve(new THREE.MeshStandardMaterial({map:texPinturaOxida,roughness:.58,metalness:.42,envMap:texEntorno,envMapIntensity:.45}),texPinturaOxida,1.7,.35),coches.length);
     const cabinas=new THREE.InstancedMesh(geoCabina,MAT.cristal,coches.length);
     const ruedas=new THREE.InstancedMesh(geoRueda,MAT.neumatico,coches.length*4);
-    let nr=0;
+    const parachoques=new THREE.InstancedMesh(new THREE.BoxGeometry(.32,.3,1.92),
+      new THREE.MeshStandardMaterial({color:0x24262a,roughness:.72,metalness:.25}),coches.length*2);
+    const faros=new THREE.InstancedMesh(new THREE.BoxGeometry(.1,.2,.42),
+      new THREE.MeshStandardMaterial({color:0xcfd4c8,roughness:.18,metalness:.35,envMap:texEntorno,envMapIntensity:.6}),coches.length*2);
+    const espejos=new THREE.InstancedMesh(new THREE.BoxGeometry(.16,.2,.08),
+      new THREE.MeshStandardMaterial({color:0x1c1e22,roughness:.5,metalness:.3}),coches.length*2);
+    let nr=0,np=0,nf=0,ne=0;
     coches.forEach((c,i)=>{
       const sobrePuente=enAutopista.includes(c);
       const yBase=sobrePuente?alturaTerreno(c.x,30)+9.15:alturaTerreno(c.x,c.z);
@@ -7310,13 +7407,18 @@ function actualizarGraficosVivos(dt,tiempo,esNoche){
         const wy=c.volcado?y+.95:yBase+.37-c.hundido;
         poner(ruedas,nr++,wx,wy,wz,c.rotY,1,1,1,Math.PI/2,0);
       }
+      for(const px of[-2.28,2.28]){
+        poner(parachoques,np++,c.x+cos*px,y-.18,c.z-sen*px,c.rotY,1,1,1,0,rotZ);}
+      for(const pz of[-.62,.62]){
+        poner(faros,nf++,c.x+cos*2.2+sen*pz,y+.08,c.z-sen*2.2+cos*pz,c.rotY,1,1,1,0,rotZ);
+        poner(espejos,ne++,c.x+cos*.72+sen*(pz*1.62),y+.58,c.z-sen*.72+cos*(pz*1.62),c.rotY,1,1,1,0,rotZ);}
       if(!sobrePuente)colisionadores.push({x:c.x,z:c.z,r:2.25});
     });
-    ruedas.count=nr;
+    ruedas.count=nr;parachoques.count=np;faros.count=nf;espejos.count=ne;
     carrocerias.castShadow=cabinas.castShadow=true;
     carrocerias.receiveShadow=true;
     conteos.coches=coches.length;
-    grupoUrbano.add(carrocerias,cabinas,ruedas);
+    grupoUrbano.add(carrocerias,cabinas,ruedas,parachoques,faros,espejos);
   }
 
   // --- Árboles grandes en plazas y calles (tronco + copas instanciados) ---
@@ -7333,11 +7435,15 @@ function actualizarGraficosVivos(dt,tiempo,esNoche){
       colisionadores.push({x,z,r:.85});
     }
     const troncos=new THREE.InstancedMesh(
-      new THREE.CylinderGeometry(.34,.62,6.4,9),MAT.tronco,arboles.length);
+      geometriaIrregular(new THREE.CylinderGeometry(.3,.72,6.4,10,3),.18,83),MAT.tronco,arboles.length);
     const copas=new THREE.InstancedMesh(
-      new THREE.IcosahedronGeometry(2.6,1),
-      new THREE.MeshStandardMaterial({color:0x3d6b2f,roughness:1,flatShading:true}),
+      geometriaIrregular(new THREE.IcosahedronGeometry(2.6,1),.46,89),
+      conRelieve(new THREE.MeshStandardMaterial({map:texRoble,color:0xe4ead8,roughness:1,flatShading:true}),texRoble,2,.45),
       arboles.length*5);
+    const ramasUrb=new THREE.InstancedMesh(
+      (()=>{const g=new THREE.CylinderGeometry(.04,.13,1,6,1,true);g.translate(0,.5,0);return g;})(),
+      MAT.tronco,arboles.length*4);
+    let nRamasUrb=0;
     let nc=0;
     arboles.forEach((a,i)=>{
       const y=alturaTerreno(a.x,a.z);
@@ -7345,15 +7451,21 @@ function actualizarGraficosVivos(dt,tiempo,esNoche){
       const lobulos=[[0,7.6,0,1.25],[-2.1,6.4,.7,.9],[2.2,6.7,-.6,.95],
                      [.7,8.9,-1.1,.85],[-1,8.6,1.2,.8]];
       for(const [lx,ly,lz,le] of lobulos){
-        poner(copas,nc,a.x+lx*a.esc,y+ly*a.esc,a.z+lz*a.esc,a.rot,le*a.esc,le*a.esc*.82,le*a.esc);
-        copas.setColorAt(nc,colTmp.setHSL(.28+Math.random()*.05,.46,aleatorio(.27,.4)));
+        poner(copas,nc,a.x+lx*a.esc,y+ly*a.esc,a.z+lz*a.esc,a.rot+nc*.7,
+          le*a.esc*aleatorio(.82,1.22),le*a.esc*aleatorio(.62,.95),le*a.esc*aleatorio(.82,1.2));
+        copas.setColorAt(nc,colTmp.setHSL(.27+Math.random()*.05,.38,aleatorio(.3,.44)));
         nc++;
       }
+      for(let rI=0;rI<4;rI++){
+        const ang=a.rot+rI*1.65+aleatorio(-.4,.4),tilt=aleatorio(.68,1.05);
+        poner(ramasUrb,nRamasUrb++,a.x,y+aleatorio(4.4,5.6)*a.esc,a.z,ang,
+          a.esc,aleatorio(2.2,3.4)*a.esc,a.esc,Math.sin(ang)*tilt,Math.cos(ang)*tilt);
+      }
     });
-    copas.count=nc;
+    copas.count=nc;ramasUrb.count=nRamasUrb;
     troncos.castShadow=copas.castShadow=true;copas.receiveShadow=true;
     conteos.arbolesGrandes=arboles.length;
-    grupoUrbano.add(troncos,copas);
+    grupoUrbano.add(troncos,copas,ramasUrb);
   }
 
   // --- Autopista elevada colapsada + puente de arco (hito al este) ---
@@ -9467,17 +9579,17 @@ function cocheArdiendo(x,z,rotY){
   detalleVivo.conteos.bidones=bidones.length;
 
   // Charcos con reflejo del cielo en calles y plazas
-  const matCharco=new THREE.MeshStandardMaterial({color:0x3a5a60,roughness:.04,
+  const matCharco=new THREE.MeshStandardMaterial({color:0x2e3d3a,roughness:.06,
     metalness:.3,transparent:true,opacity:.84,depthWrite:false,
     envMap:texEntorno,envMapIntensity:.85,polygonOffset:true,polygonOffsetFactor:-2});
   const charcos=[];
-  for(let i=0;i<70;i++){
+  for(let i=0;i<30;i++){
     const enCarretera=Math.random()<0.55;
     const pueblo=PUEBLOS[entero(0,2)];
     const x=enCarretera?aleatorio(-290,290):pueblo.x+aleatorio(-52,52);
     const z=enCarretera?aleatorio(-5.5,5.5):pueblo.z+aleatorio(-52,52);
     if(enZonaCueva(x,z)||enPuerto(x,z))continue;
-    const rxCh=aleatorio(0.9,2.6),rzCh=rxCh*aleatorio(0.45,0.8);
+    const rxCh=aleatorio(0.45,1.25),rzCh=rxCh*aleatorio(0.45,0.8);
     const yCh=Math.max(alturaTerreno(x,z),alturaTerreno(x+rxCh*.6,z),
       alturaTerreno(x,z+rzCh*.6))+0.055;
     charcos.push(matrizDetalle(x,yCh,z,rxCh,aleatorio(0,6),0,1,0,rzCh));
@@ -10760,7 +10872,7 @@ function _iniciarPostproceso(){
           vec3 m=texture2D(tColor,uv+o).rgb;
           bloom+=max(m-vec3(.62),vec3(0.0));
         }
-        col+=bloom*.07*intensidad;
+        col+=bloom*.045*intensidad;
         // Enfoque suave (contraste local) sin crear halos duros
         vec3 vecinos=(texture2D(tColor,uv+vec2(texel.x,0.)).rgb+
           texture2D(tColor,uv-vec2(texel.x,0.)).rgb+
@@ -10783,15 +10895,15 @@ function _iniciarPostproceso(){
         col=pow(clamp(col,0.0,1.0),vec3(.4545));
         // Grado tipo shooter 2012: contraste, sombras teal, luces calidas
         float l=lum(col);
-        col=mix(vec3(l),col,1.0+.05*intensidad);          // saturacion contenida
-        col=(col-.5)*(1.0+.08*intensidad)+.5;             // contraste
+        col=mix(vec3(l),col,1.0-.035*intensidad);         // desaturacion natural
+        col=(col-.5)*(1.0+.11*intensidad)+.5;             // contraste
         col+=vec3(-.012,.008,.026)*(1.0-smoothstep(0.,.62,l))*intensidad;
         col+=vec3(.014,.006,-.01)*smoothstep(.55,1.,l)*intensidad;
         col*=vec3(1.015,1.0,.982);
         // Vineta + grano animado + dither final
-        col*=1.0-r2*.42*intensidad;
+        col*=1.0-r2*.34*intensidad;
         float grano=fract(sin(dot(uv*resolucion+tiempo*60.,vec2(12.9898,78.233)))*43758.5453)-.5;
-        col+=grano*.026*intensidad;
+        col+=grano*.018*intensidad;
         gl_FragColor=vec4(clamp(col,0.,1.),1.0);
       }`});
   postproceso.escenaQuad=new THREE.Scene();
