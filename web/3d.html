@@ -72,6 +72,12 @@
   #interactuar{position:absolute;left:50%;bottom:24%;transform:translateX(-50%);font-size:16px;
     background:rgba(12,16,12,.78);border:1px solid rgba(255,217,138,.65);border-radius:999px;padding:9px 20px;display:none;text-shadow:0 1px 4px #000;box-shadow:0 8px 24px rgba(0,0,0,.45)}
   #interactuar b{color:#1c1710;background:#ffd98a;border-radius:6px;padding:1px 8px;margin-right:9px}
+  #accionProgreso{position:absolute;left:50%;bottom:31%;transform:translateX(-50%);width:230px;
+    display:none;text-align:center;font-size:14px;color:#fff;text-shadow:0 1px 3px #000}
+  #accionBarraFondo{height:8px;border-radius:5px;background:rgba(10,12,10,.62);
+    border:1px solid rgba(255,217,138,.75);overflow:hidden;margin-top:4px}
+  #accionBarra{height:100%;width:0%;border-radius:5px;
+    background:linear-gradient(90deg,#c98a2e,#ffd98a)}
   #aviso{position:absolute;left:50%;top:30%;transform:translateX(-50%);font-size:21px;letter-spacing:1px;
     text-shadow:0 2px 12px #000;opacity:0;transition:opacity .4s;text-align:center}
   #equipo{position:absolute;left:22px;top:64px;width:218px;display:none;background:linear-gradient(160deg,rgba(16,20,16,.72),rgba(16,20,16,.45));border:1px solid rgba(127,212,255,.35);border-radius:14px;padding:10px 14px;backdrop-filter:blur(3px)}
@@ -223,6 +229,8 @@
     <div id="ranuras"></div>
   </div>
   <div id="interactuar"><b>E / F</b><span id="interactuarTexto"></span></div>
+  <div id="accionProgreso"><span id="accionTexto"></span>
+    <div id="accionBarraFondo"><div id="accionBarra"></div></div></div>
   <div id="aviso"></div>
   <div id="mira"></div>
   <div id="jefeBarra"><div class="nombre">☠ EL JEFE DE CIUDAD MUERTA</div><div class="fondo"><div id="jefeRelleno"></div></div></div>
@@ -390,6 +398,13 @@ const entero=(min,max)=>Math.floor(aleatorio(min,max+1));
 const limitar=(v,min,max)=>Math.max(min,Math.min(max,v));
 const distancia2D=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 function semillaRuido(x,z){const s=Math.sin(x*12.9898+z*78.233)*43758.5453;return s-Math.floor(s);}
+// Ruido continuo (bilineal con suavizado): sin bloques cuadrados en el terreno
+function ruidoSuave(x,z){
+  const xi=Math.floor(x),zi=Math.floor(z),xf=x-xi,zf=z-zi;
+  const u=xf*xf*(3-2*xf),v=zf*zf*(3-2*zf);
+  const a=semillaRuido(xi,zi),b=semillaRuido(xi+1,zi),c=semillaRuido(xi,zi+1),d=semillaRuido(xi+1,zi+1);
+  return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v;
+}
 
 // ---------- Ajustes guardados (volumen, ratón, gráficos, teclas) ----------
 const TECLAS_DEFECTO={adelante:'KeyW',atras:'KeyS',izquierda:'KeyA',derecha:'KeyD',
@@ -550,7 +565,7 @@ sol.shadow.mapSize.set(2048,2048);
 sol.shadow.camera.left=-64;sol.shadow.camera.right=64;
 sol.shadow.camera.top=64;sol.shadow.camera.bottom=-64;
 sol.shadow.camera.near=1;sol.shadow.camera.far=520;
-sol.shadow.bias=-0.00018;sol.shadow.normalBias=0.34;sol.shadow.radius=2.1;
+sol.shadow.bias=-0.00012;sol.shadow.normalBias=0.14;sol.shadow.radius=2.4;
 escena.add(sol);escena.add(sol.target);
 const ambiente=new THREE.HemisphereLight(0xb4c8d2,0x4c5a40,0.78);
 const rebote=new THREE.DirectionalLight(0xe8c9a0,0.24); // rebote cálido del suelo, sin sombras
@@ -619,16 +634,20 @@ function conRelieve(mat,textura,fuerza=2.2,escala=.55){
 // Deforma una geometria con ruido determinista por posicion: copas, arbustos
 // y rocas dejan de ser esferas/conos perfectos sin gastar mas triangulos.
 function geometriaIrregular(geo,amp=0.28,semilla=7){
+  // Ruido CONTINUO (suma de senos): antes el ruido cuantizado creaba facetas
+  // planas y poligonos raros en copas, arbustos y rocas. Ahora la silueta es
+  // irregular pero suave, y las normales quedan lisas sin gastar triangulos.
   const pos=geo.attributes.position;
-  const ruido=(x,y,z)=>{const v=Math.sin(x*12.9898+y*78.233+z*37.719+semilla*17.17)*43758.5453;
-    return (v-Math.floor(v))*2-1;};
+  const f1=1.7+semilla*0.13,f2=3.1+semilla*0.07;
   for(let i=0;i<pos.count;i++){
     const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
     const r=Math.hypot(x,z);
-    const n=ruido(Math.round(x*4)/4,Math.round(y*4)/4,Math.round(z*4)/4);
-    const n2=ruido(Math.round(z*5)/5+9,Math.round(x*5)/5,Math.round(y*5)/5);
-    if(r>0.001){const f=1+n*amp;pos.setX(i,x*f);pos.setZ(i,z*f);}
-    pos.setY(i,y+n2*amp*Math.max(0.25,Math.abs(y))*0.55);
+    const n=Math.sin(x*f1+semilla)*Math.cos(y*f2-semilla*0.7)*0.62
+           +Math.sin(z*f2+x*1.3+semilla*2.1)*0.38;
+    const n2=Math.cos(z*f1-semilla)*Math.sin(x*f2+y*1.1)*0.7
+            +Math.sin(y*f2+z*1.7+semilla)*0.3;
+    if(r>0.001){const f=1+n*amp*0.62;pos.setX(i,x*f);pos.setZ(i,z*f);}
+    pos.setY(i,y+n2*amp*Math.max(0.22,Math.abs(y))*0.4);
   }
   geo.computeVertexNormals();return geo;
 }
@@ -789,9 +808,9 @@ const MAT={
   tejado:new THREE.MeshStandardMaterial({map:texTejado,roughness:.9}),
   madera:new THREE.MeshStandardMaterial({map:texMadera,roughness:.9}),
   tronco:new THREE.MeshStandardMaterial({map:texCorteza,color:0xe2d4c2,roughness:1}),
-  pino:new THREE.MeshStandardMaterial({map:texPino,color:0xe6ecdf,roughness:1,flatShading:true}),
-  roble:new THREE.MeshStandardMaterial({map:texRoble,color:0xe9efe0,roughness:1,flatShading:true}),
-  roca:new THREE.MeshStandardMaterial({map:texRoca,color:0xe4e0d6,roughness:1,flatShading:true}),
+  pino:new THREE.MeshStandardMaterial({map:texPino,color:0xe6ecdf,roughness:1}),
+  roble:new THREE.MeshStandardMaterial({map:texRoble,color:0xe9efe0,roughness:1}),
+  roca:new THREE.MeshStandardMaterial({map:texRoca,color:0xe4e0d6,roughness:1}),
   cristal:new THREE.MeshStandardMaterial({color:0x18242e,roughness:.08,metalness:.82,
     envMap:texEntorno,envMapIntensity:.85}),
   ventana:new THREE.MeshStandardMaterial({color:0x1d2a34,roughness:.12,metalness:.72,
@@ -845,13 +864,45 @@ function dentroDeCueva(x,z){
   return null;
 }
 const edificiosColocados=[],cochesColocados=[],farolasColocadas=[];
+// Nada de vegetacion/props en medio de todo: edificios (con su puerta),
+// coches, farolas, carretera, calles de pueblo, plaza, puerto/muelle y
+// cuevas quedan fuera de los repartos. Determinista: la semilla del mundo
+// hace que todos los clientes coloquen lo mismo.
+function sitioLibre(x,z,margen=0,permitirCalle=false){
+  if(enZonaCueva(x,z))return false;
+  if(x>MUELLE.xMin-3-margen&&x<MUELLE.xMax+3+margen&&z>MUELLE.zMin-3&&z<MUELLE.zMax+3)return false;
+  if(!permitirCalle){
+    if(Math.abs(z)<6.6+margen)return false;                 // carretera principal
+    for(const pu of PUEBLOS){
+      if(Math.abs(x-pu.x)<5.2+margen){                      // calle secundaria
+        const cz=pu.z/2+(pu.z>0?6:-6),largo=Math.abs(pu.z)+26;
+        if(Math.abs(z-cz)<largo/2)return false;
+      }
+      if(Math.hypot(x-pu.x,z-pu.z)<16+margen)return false;  // plaza despejada
+    }
+  }
+  for(const ed of edificiosColocados){
+    const dx=x-ed.x,dz=z-ed.z;
+    if(dx*dx+dz*dz>(Math.max(ed.ancho,ed.fondo)+8+margen)**2)continue;
+    const cos=Math.cos(ed.rotY),sen=Math.sin(ed.rotY);
+    const lx=dx*cos-dz*sen,lz=dx*sen+dz*cos;
+    // Interior + franja de la puerta (frente local +z) siempre libres
+    if(Math.abs(lx)<ed.ancho/2+margen&&lz>-(ed.fondo/2+margen)&&lz<ed.fondo/2+3.4+margen)
+      return false;
+  }
+  for(const c of cochesColocados)
+    if(Math.hypot(x-c.x,z-c.z)<3.1+margen)return false;
+  for(const f of farolasColocadas)
+    if(Math.hypot(x-f.x,z-f.z)<0.9+margen)return false;
+  return true;
+}
 function caja(mat,ancho,alto,fondo,x=0,y=0,z=0){
   const m=new THREE.Mesh(new THREE.BoxGeometry(ancho,alto,fondo),mat);
   m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;return m;
 }
 // ---------- Terreno y carretera ----------
 {
-  const geo=new THREE.PlaneGeometry(TAM,TAM,196,196);
+  const geo=new THREE.PlaneGeometry(TAM,TAM,252,252);
   geo.rotateX(-Math.PI/2);
   const pos=geo.attributes.position;
   const colores=[];
@@ -861,8 +912,8 @@ function caja(mat,ancho,alto,fondo,x=0,y=0,z=0){
     const x=pos.getX(i),z=pos.getZ(i),h=alturaTerreno(x,z);
     pos.setY(i,h);
     let c=cHierba.clone();
-    const n=semillaRuido(Math.floor(x/14),Math.floor(z/14));
-    const n2=semillaRuido(Math.floor(x/5)+40,Math.floor(z/5)-17);
+    const n=ruidoSuave(x/52,z/52);
+    const n2=ruidoSuave(x/19+40,z/19-17);
     if(n>0.68)c.lerp(cSeco,0.5);                       // claros secos
     if(n2>0.78)c.lerp(new THREE.Color(0x8fa06e),0.42); // hierba clara a parches
     if(n<0.24)c.lerp(new THREE.Color(0x687d58),0.42);   // sombra de bosque
@@ -876,7 +927,7 @@ function caja(mat,ancho,alto,fondo,x=0,y=0,z=0){
     if(pendiente>1.5)c.lerp(cRoca,limitar((pendiente-1.5)/2.6,0,0.85));  // acantilados
     if(h>16)c.lerp(cRoca,limitar((h-16)/16,0,1));
     if(h>36)c.lerp(cNieve,limitar((h-36)/15,0,1));
-    const micro=.9+semillaRuido(Math.floor(x/2.2)+90,Math.floor(z/2.2)-41)*.18;
+    const micro=.92+ruidoSuave(x/7+90,z/7-41)*.16;
     colores.push(c.r*micro,c.g*micro,c.b*micro);
   }
   geo.setAttribute('color',new THREE.Float32BufferAttribute(colores,3));
@@ -886,17 +937,22 @@ function caja(mat,ancho,alto,fondo,x=0,y=0,z=0){
   terreno.receiveShadow=true;escena.add(terreno);
 
   // Carretera principal este-oeste con líneas y arcenes
-  const geoCarretera=new THREE.PlaneGeometry(596,11,140,1);geoCarretera.rotateX(-Math.PI/2);
+  const geoCarretera=new THREE.PlaneGeometry(596,11,190,4);geoCarretera.rotateX(-Math.PI/2);
   {const pc=geoCarretera.attributes.position;
    for(let i=0;i<pc.count;i++)pc.setY(i,alturaTerreno(pc.getX(i),pc.getZ(i))+0.07);
    geoCarretera.computeVertexNormals();}
   const carretera=new THREE.Mesh(geoCarretera,MAT.asfalto);
   carretera.receiveShadow=true;escena.add(carretera);
   const matLinea=new THREE.MeshStandardMaterial({color:0xe8e4d2,roughness:.8});
-  const geoLinea=new THREE.BoxGeometry(4.4,0.04,0.32);
+  const geoLinea=new THREE.BoxGeometry(4.4,0.035,0.32);
   const lineas=new THREE.InstancedMesh(geoLinea,matLinea,66);
-  const m4=new THREE.Matrix4();
-  for(let i=0;i<66;i++){const lx=-290+i*8.9;m4.makeTranslation(lx,alturaTerreno(lx,0)+0.12,0);lineas.setMatrixAt(i,m4);}
+  const m4=new THREE.Matrix4(),_qL=new THREE.Quaternion(),_eL=new THREE.Euler(),
+        _vL=new THREE.Vector3(),_sL=new THREE.Vector3(1,1,1);
+  for(let i=0;i<66;i++){const lx=-290+i*8.9;
+    // Pegada al asfalto y con la pendiente del terreno: no flota ni se entierra
+    _eL.set(0,0,Math.atan2(alturaTerreno(lx+2.2,0)-alturaTerreno(lx-2.2,0),4.4));
+    _qL.setFromEuler(_eL);_vL.set(lx,alturaTerreno(lx,0)+0.095,0);
+    m4.compose(_vL,_qL,_sL);lineas.setMatrixAt(i,m4);}
   escena.add(lineas);
   for(const lado of[-5.1,5.1]){
     const geoArcen=new THREE.PlaneGeometry(596,0.3,110,1);geoArcen.rotateX(-Math.PI/2);
@@ -908,7 +964,7 @@ function caja(mat,ancho,alto,fondo,x=0,y=0,z=0){
   // Calles secundarias hacia cada pueblo
   for(const p of PUEBLOS){
     const largo=Math.abs(p.z)+26;
-    const geoCalle=new THREE.PlaneGeometry(8,largo,1,36);geoCalle.rotateX(-Math.PI/2);
+    const geoCalle=new THREE.PlaneGeometry(8,largo,4,52);geoCalle.rotateX(-Math.PI/2);
     const cz=p.z/2+(p.z>0?6:-6),pcal=geoCalle.attributes.position;
     for(let i=0;i<pcal.count;i++)
       pcal.setY(i,alturaTerreno(p.x+pcal.getX(i),cz+pcal.getZ(i))+0.06);
@@ -1324,7 +1380,7 @@ const lucesPueblo=PUEBLOS.map(p=>{
     if(i<520){const p=PUEBLOS[entero(0,2)];const a=Math.random()*Math.PI*2,r=aleatorio(4,p.radio);
       x=p.x+Math.cos(a)*r;z=p.z+Math.sin(a)*r;}
     else{x=aleatorio(-388,388);z=aleatorio(-9,9);}
-    const esc=aleatorio(0.5,2.4);
+    const esc=sitioLibre(x,z,0.2,true)?aleatorio(0.5,2.4):0;
     e.set(Math.random()*3,Math.random()*3,Math.random()*3);q.setFromEuler(e);
     v.set(x,alturaTerreno(x,z)+0.08,z);s.set(esc,esc*0.55,esc);
     m4.compose(v,q,s);escombros.setMatrixAt(i,m4);
@@ -1338,20 +1394,20 @@ const lucesPueblo=PUEBLOS.map(p=>{
     const x=i<460?p.x+Math.cos(a)*r:aleatorio(-388,388);
     const z=i<460?p.z+Math.sin(a)*r:aleatorio(-8.5,8.5);
     e.set(-Math.PI/2+aleatorio(-0.3,0.3),0,Math.random()*Math.PI);q.setFromEuler(e);
-    const esc=aleatorio(0.7,1.7);s.set(esc,esc,esc);
+    const esc=sitioLibre(x,z,0.1,true)?aleatorio(0.7,1.7):0;s.set(esc,esc,esc);
     v.set(x,alturaTerreno(x,z)+0.12,z);m4.compose(v,q,s);hojas.setMatrixAt(i,m4);
   }
   hojas.receiveShadow=true;escena.add(hojas);
   // Arbustos y flores silvestres por todo el valle
   const geoArbusto=geometriaIrregular(new THREE.IcosahedronGeometry(0.75,1),.42,31);
-  const matArbusto=conRelieve(new THREE.MeshStandardMaterial({map:texRoble,color:0xdde6d2,roughness:1,flatShading:true}),texRoble,2,.45);
+  const matArbusto=conRelieve(new THREE.MeshStandardMaterial({map:texRoble,color:0xdde6d2,roughness:1}),texRoble,2,.45);
   const arbustos=new THREE.InstancedMesh(geoArbusto,matArbusto,760);
   let puestos=0,intentos=0;
   while(puestos<760&&intentos<9000){
     intentos++;
     const x=aleatorio(-392,392),z=aleatorio(-385,385);
-    if(Math.abs(z)<10||dIsla(x,z)>0.95||alturaTerreno(x,z)<1.2)continue;
-    if(PUEBLOS.some(p=>Math.hypot(x-p.x,z-p.z)<p.radio*0.8))continue;
+    if(dIsla(x,z)>0.95||alturaTerreno(x,z)<1.2)continue;
+    if(!sitioLibre(x,z,1.3)||enPuerto(x,z))continue;
     const esc=aleatorio(0.6,1.7);
     e.set(0,Math.random()*Math.PI*2,0);q.setFromEuler(e);
     v.set(x,alturaTerreno(x,z)+0.42*esc,z);s.set(esc*aleatorio(.78,1.42),esc*aleatorio(.58,.92),esc*aleatorio(.78,1.35));
@@ -1366,7 +1422,7 @@ const lucesPueblo=PUEBLOS.map(p=>{
     for(let i=0;i<190;i++){
       let x=aleatorio(-385,385),z=aleatorio(-290,290);
       if(dIsla(x,z)>0.94){x*=0.72;z*=0.72;}
-      const esc=aleatorio(0.8,1.6);s.set(esc,esc,esc);q.identity();
+      const esc=sitioLibre(x,z,0.3)?aleatorio(0.8,1.6):0;s.set(esc,esc,esc);q.identity();
       v.set(x,alturaTerreno(x,z)+0.3,z);m4.compose(v,q,s);flores.setMatrixAt(i,m4);
     }
     escena.add(flores);
@@ -1405,7 +1461,8 @@ const lucesPueblo=PUEBLOS.map(p=>{
     for(let b=0;b<4;b++){
       const bidon=new THREE.Mesh(new THREE.CylinderGeometry(0.42,0.42,1.05,14),
         new THREE.MeshStandardMaterial({color:[0x2e6b8a,0xb3541e,0x5a6b4a,0x8a8f96][b],roughness:.6,metalness:.35}));
-      const bx=p.x+aleatorio(-p.radio,p.radio)*0.7,bz=p.z+aleatorio(-p.radio,p.radio)*0.7;
+      let bx=p.x+(b%2?14:-14)+aleatorio(-2,2),bz=p.z+(p.z>0?-p.radio*0.72:p.radio*0.72)+aleatorio(-2,2);
+      if(!sitioLibre(bx,bz,0.8,true)){bx=p.x+18+b*1.2;bz=p.z+18;}
       bidon.position.set(bx,alturaTerreno(bx,bz)+0.53,bz);
       if(b===3){bidon.rotation.z=Math.PI/2;bidon.position.y-=0.1;} // uno volcado
       bidon.castShadow=bidon.receiveShadow=true;escena.add(bidon);
@@ -1417,9 +1474,9 @@ const lucesPueblo=PUEBLOS.map(p=>{
 const posicionesArboles=[];
 {
   const N=3950;
-  const geoTronco=geometriaIrregular(new THREE.CylinderGeometry(0.17,0.46,2.9,9,3),.16,61);
-  const geoPino=geometriaIrregular(new THREE.ConeGeometry(2.05,6.6,11,5),.34,67);
-  const geoRoble=geometriaIrregular(new THREE.IcosahedronGeometry(2.5,1),.44,71);
+  const geoTronco=geometriaIrregular(new THREE.CylinderGeometry(0.17,0.46,2.9,13,4),.15,61);
+  const geoPino=geometriaIrregular(new THREE.ConeGeometry(2.05,6.6,17,7),.3,67);
+  const geoRoble=geometriaIrregular(new THREE.IcosahedronGeometry(2.5,2),.4,71);
   const troncos=new THREE.InstancedMesh(geoTronco,MAT.tronco,N);
   const pinos=new THREE.InstancedMesh(geoPino,MAT.pino,N);
   const robles=new THREE.InstancedMesh(geoRoble,MAT.roble,N);
@@ -1455,8 +1512,8 @@ const posicionesArboles=[];
     if(PUEBLOS.some(p=>Math.hypot(x-p.x,z-p.z)<p.radio*0.6))continue;
     // La naturaleza se come los pueblos: árboles entre las casas de la periferia
     if(PUEBLOS.some(p=>Math.hypot(x-p.x,z-p.z)<p.radio*1.05)&&Math.random()<0.68)continue;
-    if(edificiosColocados.some(ed=>Math.hypot(x-ed.x,z-ed.z)<11))continue;
-    if(enZonaCueva(x,z)||enPuerto(x,z))continue;
+    if(!sitioLibre(x,z,2.4))continue;
+    if(enPuerto(x,z))continue;
     if(Math.hypot(x-SPAWN.x,z-SPAWN.z)<36)continue;
     if(Math.hypot(x-HIJO_POS.x,z-HIJO_POS.z)<14)continue;
     const h=alturaTerreno(x,z);if(h>34||h<1.5||dIsla(x,z)>0.94)continue;
@@ -1492,7 +1549,7 @@ const posicionesArboles=[];
       m4.compose(v,q,s);tarjetasCopa.setMatrixAt(nTarjetas++,m4);
     }
     e.set(0,Math.random()*Math.PI*2,0);
-    posicionesArboles.push({x,z,h,escala,esPino,rot:e.y});
+    posicionesArboles.push({x,z,h,escala,esPino,rot:e.y,indice:puestos});
     if(Math.abs(x)<395&&Math.abs(z)<395)colisionadores.push({x,z,r:0.55});
     puestos++;
   }
@@ -1500,14 +1557,15 @@ const posicionesArboles=[];
   ramas.count=nRamas;raices.count=nRaices;tarjetasCopa.count=nTarjetas;
   escena.add(troncos,pinos,robles,ramas,raices,tarjetasCopa);
   window.__bosquePrimitivo=[troncos,pinos,robles,ramas,raices,tarjetasCopa];
+  window.__bosqueMallas={troncos,pinos,robles,tarjetasCopa};
 
-  const geoRoca=geometriaIrregular(new THREE.DodecahedronGeometry(1,0),.38,79);
+  const geoRoca=geometriaIrregular(new THREE.IcosahedronGeometry(1,1),.34,79);
   const rocas=new THREE.InstancedMesh(geoRoca,MAT.roca,460);
   rocas.castShadow=rocas.receiveShadow=true;
   for(let i=0;i<460;i++){
     let x=aleatorio(-TAM/2+10,TAM/2-10),z=aleatorio(-TAM/2+10,TAM/2-10);
     if(dIsla(x,z)>0.97){x*=0.68;z*=0.68;}
-    const escala=enZonaCueva(x,z)?0:aleatorio(0.4,2.6);
+    const escala=(!sitioLibre(x,z,1.2)||enPuerto(x,z))?0:aleatorio(0.35,1.7);
     e.set(Math.random()*3,Math.random()*3,Math.random()*3);q.setFromEuler(e);
     v.set(x,alturaTerreno(x,z)+escala*0.3,z);s.set(escala*aleatorio(.72,1.45),escala*aleatorio(.5,.95),escala*aleatorio(.72,1.35));
     m4.compose(v,q,s);rocas.setMatrixAt(i,m4);
@@ -1553,9 +1611,8 @@ function registrarVegDensa(malla){window.__vegDensa.push({malla,total:malla.coun
       const a=posicionesArboles[entero(0,posicionesArboles.length-1)];
       x=a.x+aleatorio(-3.4,3.4);z=a.z+aleatorio(-3.4,3.4);
     }else{x=aleatorio(-392,392);z=aleatorio(-305,300);}
-    if(Math.abs(z)<7.5||dIsla(x,z)>0.95)continue;
-    if(edificiosColocados.some(ed=>Math.hypot(x-ed.x,z-ed.z)<Math.max(ed.ancho,ed.fondo)*0.8))continue;
-    if(enZonaCueva(x,z)||enPuerto(x,z))continue;
+    if(dIsla(x,z)>0.95||!sitioLibre(x,z,0.5))continue;
+    if(enPuerto(x,z))continue;
     const h=alturaTerreno(x,z);if(h>30||h<1.1)continue;
     e.set(0,Math.random()*Math.PI,0);q.setFromEuler(e);
     const esc=aleatorio(0.75,1.8);s.set(esc,esc,esc);
@@ -1571,10 +1628,9 @@ function registrarVegDensa(malla){window.__vegDensa.push({malla,total:malla.coun
     let x,z;
     if(puestos%3===0){const p=PUEBLOS[entero(0,2)];const a=Math.random()*Math.PI*2,r=aleatorio(3,p.radio*1.05);
       x=p.x+Math.cos(a)*r;z=p.z+Math.sin(a)*r;}
-    else if(puestos%3===1){x=aleatorio(-390,390);z=aleatorio(-8.6,8.6);} // bordes de la carretera
+    else if(puestos%3===1){x=aleatorio(-390,390);z=(Math.random()<0.5?-1:1)*aleatorio(6.9,9.4);} // bordes de la carretera
     else{x=aleatorio(-392,392);z=aleatorio(-300,295);}
-    if(edificiosColocados.some(ed=>Math.hypot(x-ed.x,z-ed.z)<Math.max(ed.ancho,ed.fondo)*0.8))continue;
-    if(enZonaCueva(x,z)||enPuerto(x,z))continue;
+    if(!sitioLibre(x,z,0.4)||enPuerto(x,z))continue;
     const h=alturaTerreno(x,z);if(h>30||(h<1.1&&Math.abs(z)>9))continue;
     e.set(0,Math.random()*Math.PI,0);q.setFromEuler(e);
     const esc=aleatorio(0.8,1.7);s.set(esc,esc*aleatorio(0.9,1.35),esc);
@@ -1583,7 +1639,7 @@ function registrarVegDensa(malla){window.__vegDensa.push({malla,total:malla.coun
   hierbaAlta.count=puestos;registrarVegDensa(hierbaAlta);
   // Arbustos grandes extra, también dentro de los pueblos
   const geoArbusto2=geometriaIrregular(new THREE.IcosahedronGeometry(0.95,1),.46,47);
-  const matArbusto2=conRelieve(new THREE.MeshStandardMaterial({map:texRoble,color:0xdde6d2,roughness:1,flatShading:true}),texRoble,2,.45);
+  const matArbusto2=conRelieve(new THREE.MeshStandardMaterial({map:texRoble,color:0xdde6d2,roughness:1}),texRoble,2,.45);
   const arbustos2=new THREE.InstancedMesh(geoArbusto2,matArbusto2,1400);
   puestos=0;intentos=0;
   while(puestos<1400&&intentos<20000){
@@ -1592,9 +1648,8 @@ function registrarVegDensa(malla){window.__vegDensa.push({malla,total:malla.coun
     if(puestos%2===0){const p=PUEBLOS[entero(0,2)];const a=Math.random()*Math.PI*2,r=aleatorio(6,p.radio*1.1);
       x=p.x+Math.cos(a)*r;z=p.z+Math.sin(a)*r;}
     else{x=aleatorio(-392,392);z=aleatorio(-300,295);}
-    if(Math.abs(z)<8||dIsla(x,z)>0.95||alturaTerreno(x,z)<1.1)continue;
-    if(edificiosColocados.some(ed=>Math.hypot(x-ed.x,z-ed.z)<Math.max(ed.ancho,ed.fondo)*0.85))continue;
-    if(enZonaCueva(x,z)||enPuerto(x,z))continue;
+    if(dIsla(x,z)>0.95||alturaTerreno(x,z)<1.1)continue;
+    if(!sitioLibre(x,z,1.4)||enPuerto(x,z))continue;
     const esc=aleatorio(0.6,1.35);
     e.set(0,Math.random()*Math.PI*2,0);q.setFromEuler(e);
     v.set(x,alturaTerreno(x,z)+0.55*esc,z);s.set(esc*aleatorio(.8,1.5),esc*aleatorio(.58,.95),esc*aleatorio(.8,1.4));
@@ -1604,7 +1659,7 @@ function registrarVegDensa(malla){window.__vegDensa.push({malla,total:malla.coun
   registrarVegDensa(arbustos2);
   // Enredaderas trepando por fachadas y postes: bolas de hoja aplastadas
   const geoEnred=geometriaIrregular(new THREE.IcosahedronGeometry(0.4,1),.5,53);
-  const matEnred=conRelieve(new THREE.MeshStandardMaterial({map:texPino,color:0xd6e2ce,roughness:1,flatShading:true}),texPino,2,.45);
+  const matEnred=conRelieve(new THREE.MeshStandardMaterial({map:texPino,color:0xd6e2ce,roughness:1}),texPino,2,.45);
   const enredaderas=new THREE.InstancedMesh(geoEnred,matEnred,1500);
   puestos=0;
   for(const ed of edificiosColocados){
@@ -1618,6 +1673,7 @@ function registrarVegDensa(malla){window.__vegDensa.push({malla,total:malla.coun
       const alturaMax=aleatorio(2.2,Math.max(3,ed.alto));
       for(let y=0.5;y<alturaMax&&puestos<1500;y+=aleatorio(0.55,0.95)){
         const lx2=lx+aleatorio(-0.45,0.45);
+        if(enFrente&&Math.abs(lx2)<1.9)continue; // puerta despejada
         const wx=enFrente?ed.x+lado.x*lx2+frente.x*(ed.fondo/2+0.32)
                          :ed.x+lado.x*(ed.ancho/2+0.32)+frente.x*lx2*0.5;
         const wz=enFrente?ed.z+lado.z*lx2+frente.z*(ed.fondo/2+0.32)
@@ -1638,7 +1694,8 @@ function registrarVegDensa(malla){window.__vegDensa.push({malla,total:malla.coun
     let x=aleatorio(-390,390),z=aleatorio(-300,290);
     if(dIsla(x,z)>0.94){x*=0.7;z*=0.7;}
     if(Math.abs(z)<10)z+=Math.sign(z||1)*16;
-    if(enZonaCueva(x,z)){x+=40;z+=40;}
+    if(!sitioLibre(x,z,1.2)||enPuerto(x,z)){x+=60;z-=60;}
+    if(!sitioLibre(x,z,1.2)){x=-340;z=-260;}
     e.set(aleatorio(-0.16,0.16),Math.random()*Math.PI*2,aleatorio(-0.16,0.16));q.setFromEuler(e);
     const esc=aleatorio(0.7,1.5);s.set(esc,esc,esc);
     v.set(x,alturaTerreno(x,z),z);m4.compose(v,q,s);muertos.setMatrixAt(i,m4);
@@ -1648,9 +1705,10 @@ function registrarVegDensa(malla){window.__vegDensa.push({malla,total:malla.coun
   const troncosCaidos=new THREE.InstancedMesh(geoTroncoCaido,MAT.tronco,90);
   for(let i=0;i<90;i++){
     let x,z;
-    if(i<28){x=aleatorio(-388,388);z=aleatorio(-4.6,4.6);}       // cruzando la carretera
+    if(i<28){x=aleatorio(-388,388);z=(Math.random()<0.5?-1:1)*aleatorio(8.6,12);} // arcen, no en medio
     else{const p=PUEBLOS[entero(0,2)];x=p.x+aleatorio(-p.radio,p.radio)*0.9;
-         z=p.z+aleatorio(-p.radio,p.radio)*0.9;}
+         z=p.z+aleatorio(-p.radio,p.radio)*0.9;
+         if(!sitioLibre(x,z,2.2)){x=p.x+p.radio*1.25;z=p.z+p.radio*0.4;}}
     e.set(Math.PI/2,0,Math.random()*Math.PI);q.setFromEuler(e);
     const esc=aleatorio(0.7,1.25);s.set(esc,esc,esc);
     v.set(x,alturaTerreno(x,z)+0.3,z);m4.compose(v,q,s);troncosCaidos.setMatrixAt(i,m4);
@@ -1726,7 +1784,8 @@ function registrarVegDensa(malla){window.__vegDensa.push({malla,total:malla.coun
     else{const p=PUEBLOS[entero(0,2)];const a=Math.random()*Math.PI*2,r=aleatorio(4,p.radio);
       x=p.x+Math.cos(a)*r;z=p.z+Math.sin(a)*r;}
     e.set(0,Math.random()*Math.PI,0);q.setFromEuler(e);
-    const esc=aleatorio(0.7,2.0);s.set(esc,esc*aleatorio(0.6,1.1),esc);
+    const esc=sitioLibre(x,z,0.8,true)?aleatorio(0.7,2.0):0;
+    s.set(esc,esc*aleatorio(0.6,1.1),esc);
     v.set(x,alturaTerreno(x,z)+0.3*esc,z);m4.compose(v,q,s);montones.setMatrixAt(i,m4);
   }
   montones.castShadow=montones.receiveShadow=true;escena.add(montones);
@@ -1734,15 +1793,18 @@ function registrarVegDensa(malla){window.__vegDensa.push({malla,total:malla.coun
   const geoPosteCaido=new THREE.CylinderGeometry(0.09,0.13,6.4,8);
   const postesCaidos=new THREE.InstancedMesh(geoPosteCaido,MAT.metal,42);
   for(let i=0;i<42;i++){
-    const x=aleatorio(-388,388),z=(i%2?6.8:-6.8)+aleatorio(-1,1);
+    const x=aleatorio(-388,388),z=(i%2?8.4:-8.4)+aleatorio(-0.8,0.8);
     e.set(Math.PI/2.15,0,Math.random()*Math.PI);q.setFromEuler(e);
-    s.set(1,1,1);v.set(x,0.35,z);m4.compose(v,q,s);postesCaidos.setMatrixAt(i,m4);
+    s.set(1,1,1);v.set(x,alturaTerreno(x,z)+0.22,z);m4.compose(v,q,s);postesCaidos.setMatrixAt(i,m4);
   }
   postesCaidos.castShadow=true;escena.add(postesCaidos);
   // Barricadas rotas y carteles caídos en entradas de pueblos
   for(const p of PUEBLOS){
     for(let b=0;b<3;b++){
-      const bx=p.x+aleatorio(-p.radio,p.radio)*0.8,bz=p.z+aleatorio(-p.radio,p.radio)*0.8;
+      let bx=p.x+aleatorio(-p.radio,p.radio)*0.8,bz=p.z+aleatorio(-p.radio,p.radio)*0.8;
+      for(let t=0;t<12&&!sitioLibre(bx,bz,1.8,true);t++){
+        bx=p.x+aleatorio(-p.radio,p.radio)*0.8;bz=p.z+aleatorio(-p.radio,p.radio)*0.8;}
+      if(!sitioLibre(bx,bz,1.8,true))continue;
       const barricada=new THREE.Group();
       for(let t=0;t<4;t++){
         const tabla=caja(MAT.madera,3.4,0.34,0.12,0,0.45+t*0.42,0);
@@ -2047,11 +2109,29 @@ function pieza(geo,mat,x=0,y=0,z=0){
   m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;
   return m;
 }
+const _cacheCajaRedondeada=new Map();
+function _geoCajaRedondeada(ancho,alto,fondo){
+  const clave=ancho.toFixed(3)+'|'+alto.toFixed(3)+'|'+fondo.toFixed(3);
+  let geo=_cacheCajaRedondeada.get(clave);
+  if(geo)return geo;
+  // Caja con cantos biselados: cada vertice se proyecta sobre la caja interior
+  // y se empuja el radio del bisel. Adios a los cantos duros tipo Roblox en
+  // mochilas, torsos, muebles y props. Geometria cacheada por medidas.
+  const r=Math.min(ancho,alto,fondo)*0.22;
+  geo=new THREE.BoxGeometry(ancho,alto,fondo,3,3,3);
+  const pos=geo.attributes.position,mitad=[ancho/2-r,alto/2-r,fondo/2-r];
+  for(let i=0;i<pos.count;i++){
+    const v=[pos.getX(i),pos.getY(i),pos.getZ(i)];
+    const c=v.map((valor,j)=>Math.max(-mitad[j],Math.min(mitad[j],valor)));
+    const d=[v[0]-c[0],v[1]-c[1],v[2]-c[2]];
+    const largo=Math.hypot(d[0],d[1],d[2])||1;
+    pos.setXYZ(i,c[0]+d[0]/largo*r,c[1]+d[1]/largo*r,c[2]+d[2]/largo*r);
+  }
+  geo.computeVertexNormals();
+  _cacheCajaRedondeada.set(clave,geo);return geo;
+}
 function cajaRedondeada(ancho,alto,fondo,mat,x=0,y=0,z=0){
-  // Caja con cantos suaves: esfera escalada recortada por otra caja no; usamos
-  // BoxGeometry con normales suaves vía cilindro achatado como alternativa barata.
-  const m=pieza(new THREE.BoxGeometry(ancho,alto,fondo),mat,x,y,z);
-  return m;
+  return pieza(_geoCajaRedondeada(ancho,alto,fondo),mat,x,y,z);
 }
 const ATUENDOS={
   jugador:{piel:0xc98d64,pelo:0x3a2a1c,camisa:0x51683a,chaqueta:0x3d4f2c,pantalon:0x334155,
@@ -2392,6 +2472,359 @@ function animarHumanoide(h,velocidad,tiempo,atacando=0,arma=null){
   }
 }
 
+
+// ============================================================
+//  ANIMACIONES DE ACCION: recoger, buscar, talar, construir...
+//  Poses procedurales sobre el humanoide (pivotes de hombro, codo,
+//  cadera y rodilla), con herramienta en la mano y progreso en el HUD.
+//  Se sincronizan en cooperativo por el estado/instantanea (accion+fase).
+// ============================================================
+const ACCIONES={
+  recoger:{dur:0.85,texto:'Recogiendo…',herramienta:null},
+  buscar:{dur:1.5,texto:'Buscando recursos…',herramienta:null},
+  registrar:{dur:1.6,texto:'Registrando…',herramienta:null},
+  bayas:{dur:1.1,texto:'Recolectando…',herramienta:null},
+  talar:{dur:1.65,texto:'Talando…',herramienta:'hacha'},
+  construir:{dur:1.9,texto:'Construyendo…',herramienta:'martillo'},
+  craftear:{dur:1.25,texto:'Crafteando…',herramienta:'martillo'},
+  mesa:{dur:1.6,texto:'Mejorando el arma…',herramienta:'martillo'},
+  cocinar:{dur:1.8,texto:'Cocinando…',herramienta:'cuchara'},
+  pescar:{dur:2.1,texto:'Pescando…',herramienta:'cana'},
+  comer:{dur:1.15,texto:'Comiendo…',herramienta:'comida'},
+  beber:{dur:1.05,texto:'Bebiendo…',herramienta:'botella'},
+  curar:{dur:1.5,texto:'Curándote…',herramienta:'botiquin'},
+  recargarAccion:{dur:1.1,texto:'Recargando…',herramienta:null},
+  puerta:{dur:0.7,texto:'Abriendo…',herramienta:null},
+  empujar:{dur:0.95,texto:'Empujando…',herramienta:null},
+  romper:{dur:0.9,texto:'Rompiendo…',herramienta:'hacha'},
+  acariciar:{dur:1.3,texto:'Acariciando a Toby…',herramienta:null},
+  alimentar:{dur:1.3,texto:'Alimentando a Toby…',herramienta:'comida'},
+  hablar:{dur:1.2,texto:'Hablando…',herramienta:null},
+  reclutar:{dur:1.2,texto:'Reclutando…',herramienta:null},
+  reanimar:{dur:3.0,texto:'Reanimando…',herramienta:'botiquin'},
+  levantarse:{dur:0.9,texto:'Levantándote…',herramienta:null},
+  coche:{dur:0.95,texto:'Subiendo al coche…',herramienta:null},
+  hoguera:{dur:1.1,texto:'Encendiendo la hoguera…',herramienta:null},
+  fuente:{dur:1.3,texto:'Bebiendo…',herramienta:null},
+  cama:{dur:1.4,texto:'Descansando…',herramienta:null},
+  trampa:{dur:1.3,texto:'Colocando la trampa…',herramienta:'martillo'},
+  antorcha:{dur:0.8,texto:'Antorcha…',herramienta:'antorcha'},
+  vadear:{dur:1,texto:'',herramienta:null}
+};
+let accionLocal=null; // {tipo,inicio,duracion,datos,golpes}
+const arbolesTemblando=[];
+function _propHerramienta(nombre){
+  const g=new THREE.Group();
+  const madera=matColor(0x7a5230,.9),metal=matColor(0x8a8f96,.45),oscuro=matColor(0x2a2c30,.55);
+  if(nombre==='hacha'){
+    const mango=pieza(new THREE.CylinderGeometry(.021,.026,.62,8),madera,0,.18,0);g.add(mango);
+    const cabeza=cajaRedondeada(.05,.16,.24,metal,0,.44,.07);g.add(cabeza);
+    g.add(cajaRedondeada(.035,.2,.06,matColor(0xb9bec6,.35),0,.44,.2));
+  }else if(nombre==='martillo'){
+    g.add(pieza(new THREE.CylinderGeometry(.018,.022,.42,8),madera,0,.1,0));
+    g.add(cajaRedondeada(.16,.07,.07,oscuro,0,.32,0));
+  }else if(nombre==='cana'){
+    const vara=pieza(new THREE.CylinderGeometry(.008,.016,1.9,7),matColor(0x4a5a3a,.8),0,.85,0);
+    vara.rotation.x=.22;g.add(vara);
+    const hilo=pieza(new THREE.CylinderGeometry(.0025,.0025,1.1,4),matColor(0xd8d2c4,.9),0,1.15,.55);
+    hilo.rotation.x=.5;g.add(hilo);
+    g.add(pieza(new THREE.SphereGeometry(.025,8,7),matColor(0xc23a2e,.6),0,.72,.82));
+  }else if(nombre==='cuchara'){
+    g.add(pieza(new THREE.CylinderGeometry(.012,.012,.5,7),madera,0,.16,0));
+    const cuenco=pieza(new THREE.SphereGeometry(.055,10,8),madera,0,.43,0);
+    cuenco.scale.set(1,.45,1.3);g.add(cuenco);
+  }else if(nombre==='comida'){
+    g.add(cajaRedondeada(.16,.07,.11,matColor(0xb3541e,.85),0,.05,0));
+    g.add(pieza(new THREE.SphereGeometry(.055,9,8),matColor(0xd8a04a,.8),0,.11,0));
+  }else if(nombre==='botella'){
+    g.add(pieza(new THREE.CylinderGeometry(.045,.05,.24,11),matColor(0x3d6b8a,.35),0,.1,0));
+    g.add(pieza(new THREE.CylinderGeometry(.018,.03,.08,9),matColor(0x2e546e,.4),0,.26,0));
+  }else if(nombre==='botiquin'){
+    g.add(cajaRedondeada(.2,.15,.07,matColor(0xe8e2d4,.8),0,.06,0));
+    g.add(cajaRedondeada(.11,.035,.012,matColor(0xc23a2e,.7),0,.06,.04));
+    g.add(cajaRedondeada(.035,.11,.012,matColor(0xc23a2e,.7),0,.06,.04));
+  }else if(nombre==='antorcha'){
+    g.add(pieza(new THREE.CylinderGeometry(.025,.035,.5,8),madera,0,.14,0));
+    const llama=pieza(new THREE.ConeGeometry(.07,.24,9),
+      new THREE.MeshStandardMaterial({color:0xff9a3c,emissive:0xff7a1e,emissiveIntensity:2.2}),0,.5,0);
+    g.add(llama);
+  }
+  g.traverse(o=>{if(o.isMesh)o.castShadow=true;});
+  return g;
+}
+function asegurarHerramientas(contenedor){
+  if(contenedor._herramientas)return contenedor._herramientas;
+  const grupo=new THREE.Group();
+  grupo.position.set(0,-.34,.04);
+  const mapa={};
+  for(const nombre of['hacha','martillo','cana','cuchara','comida','botella','botiquin','antorcha']){
+    const prop=_propHerramienta(nombre);prop.visible=false;grupo.add(prop);mapa[nombre]=prop;
+  }
+  contenedor.add(grupo);contenedor._herramientas=mapa;return mapa;
+}
+function mostrarHerramienta(h,nombre){
+  if(!h||!h.extremidades)return;
+  const mapa=asegurarHerramientas(h.extremidades.codoDer);
+  for(const [clave,prop] of Object.entries(mapa))prop.visible=clave===nombre;
+}
+let herramientasVM=null;
+function mostrarHerramientaVM(nombre){
+  if(typeof vistaArma==='undefined')return;
+  if(!herramientasVM){
+    herramientasVM={};
+    const grupo=new THREE.Group();grupo.position.set(.06,.06,-.12);
+    grupo.rotation.set(-.35,0,0);grupo.scale.setScalar(1);
+    for(const n of['hacha','martillo','cana','cuchara','comida','botella','botiquin','antorcha']){
+      const prop=_propHerramienta(n);prop.visible=false;grupo.add(prop);herramientasVM[n]=prop;
+    }
+    grupo.traverse(o=>{o.frustumCulled=false;if(o.isMesh)o.castShadow=false;});
+    vistaArma.add(grupo);herramientasVM._grupo=grupo;
+  }
+  for(const [clave,prop] of Object.entries(herramientasVM))
+    if(prop&&prop.isGroup&&clave!=='_grupo')prop.visible=clave===nombre;
+}
+function iniciarAccion(tipo,datos={}){
+  const def=ACCIONES[tipo];if(!def)return;
+  accionLocal={tipo,inicio:performance.now()/1000,
+    duracion:datos.duracion||def.dur,datos,golpes:0};
+  mostrarHerramienta(typeof visualJugador!=='undefined'?visualJugador:null,def.herramienta);
+  mostrarHerramientaVM(def.herramienta);
+  const el=document.getElementById('accionProgreso');
+  if(el&&def.texto){
+    document.getElementById('accionTexto').textContent=def.texto;
+    el.style.display='block';
+  }
+  if(tipo==='talar'&&datos.arbol){
+    arbolesTemblando.push({arbol:datos.arbol,hasta:performance.now()/1000+def.dur+.35});
+  }
+}
+function cancelarAccion(){
+  if(!accionLocal)return;
+  accionLocal=null;
+  mostrarHerramienta(typeof visualJugador!=='undefined'?visualJugador:null,null);
+  mostrarHerramientaVM(null);
+  const el=document.getElementById('accionProgreso');
+  if(el)el.style.display='none';
+}
+function faseAccionLocal(){
+  if(!accionLocal)return null;
+  const f=(performance.now()/1000-accionLocal.inicio)/accionLocal.duracion;
+  return f>=1?null:{tipo:accionLocal.tipo,fase:Math.round(f*100)/100};
+}
+// Pose procedural de una accion sobre un humanoide. f: 0..1 de progreso.
+// Se aplica DESPUES de animarHumanoide, sobrescribiendo torso/brazos/cabeza.
+function animarAccion(h,tipo,f,tiempo){
+  if(!h||!h.extremidades||h.zombi)return;
+  const e=h.extremidades,env=Math.sin(Math.min(f,1)*Math.PI); // entra y sale suave
+  const ciclo=(n)=>{const p=(f*n)%1;return p;};
+  const golpe=(n)=>{const p=ciclo(n);return p<.55?p/.55:1-(p-.55)/.45;}; // alza y baja
+  const agachar=(cantidad)=>{
+    if(h.torso){h.torso.rotation.x+=cantidad*env;h.torso.position.y-=cantidad*.32*env;}
+    e.piernaIzq.rotation.x+=cantidad*.55*env;e.piernaDer.rotation.x+=cantidad*.2*env;
+    e.rodillaIzq.rotation.x+=cantidad*1.15*env;e.rodillaDer.rotation.x+=cantidad*.75*env;
+    if(h.cabeza)h.cabeza.rotation.x+=cantidad*.5*env;
+  };
+  switch(tipo){
+    case 'recoger':case 'bayas':
+      agachar(.62);
+      e.brazoDer.rotation.x=-.35-1.05*env;e.codoDer.rotation.x=-.25+.2*env;
+      e.brazoIzq.rotation.x=-.55*env;e.codoIzq.rotation.x=-.7*env;break;
+    case 'buscar':case 'registrar':{
+      agachar(.5);
+      const revuelve=Math.sin(tiempo*7.5)*.28*env;
+      e.brazoDer.rotation.x=-1.15*env+revuelve;e.codoDer.rotation.x=-.5*env;
+      e.brazoIzq.rotation.x=-1.15*env-revuelve;e.codoIzq.rotation.x=-.5*env;
+      if(h.torso)h.torso.rotation.y+=Math.sin(tiempo*3.7)*.16*env;
+      break;}
+    case 'talar':{
+      const g=golpe(3);
+      if(h.torso){h.torso.rotation.x+=(-.22+g*.62)*env;h.torso.rotation.y+=(-.3+g*.45)*env;
+        h.torso.position.y-=.06*env;}
+      e.brazoDer.rotation.x=(-2.65+g*1.95)*env-.1;e.codoDer.rotation.x=(-.9+g*.75)*env;
+      e.brazoIzq.rotation.x=(-2.35+g*1.8)*env-.1;e.codoIzq.rotation.x=(-1.05+g*.8)*env;
+      e.piernaIzq.rotation.x+=.35*env;e.rodillaIzq.rotation.x+=.5*env;
+      break;}
+    case 'construir':case 'mesa':case 'trampa':{
+      const g=golpe(4);
+      agachar(.3);
+      e.brazoDer.rotation.x=(-2.1+g*1.5)*env;e.codoDer.rotation.x=(-1.1+g*.9)*env;
+      e.brazoIzq.rotation.x=-1.0*env;e.codoIzq.rotation.x=-.45*env;
+      break;}
+    case 'craftear':{
+      const g=golpe(3);
+      e.brazoDer.rotation.x=-.95*env+g*.35*env;e.codoDer.rotation.x=-.8*env;
+      e.brazoIzq.rotation.x=-.95*env-g*.35*env;e.codoIzq.rotation.x=-.8*env;
+      if(h.cabeza)h.cabeza.rotation.x+=.42*env;
+      if(h.torso)h.torso.rotation.x+=.22*env;
+      break;}
+    case 'cocinar':{
+      agachar(.34);
+      const remueve=tiempo*4.6;
+      e.brazoDer.rotation.x=-1.05*env+Math.sin(remueve)*.22*env;
+      e.brazoDer.rotation.z=-.1+Math.cos(remueve)*.3*env;
+      e.codoDer.rotation.x=-.55*env;
+      e.brazoIzq.rotation.x=-.7*env;e.codoIzq.rotation.x=-.6*env;
+      break;}
+    case 'pescar':{
+      const lanza=f<.22?Math.sin(f/.22*Math.PI):0;
+      const tira=f>.78?Math.sin((f-.78)/.22*Math.PI):0;
+      e.brazoDer.rotation.x=(-.9-lanza*1.3+tira*.5)*Math.max(env,.65);
+      e.codoDer.rotation.x=(-.35-lanza*.5)*Math.max(env,.65);
+      e.brazoIzq.rotation.x=(-1.05-lanza*.9+tira*.4)*Math.max(env,.65);
+      e.codoIzq.rotation.x=-.75*Math.max(env,.65);
+      if(h.torso)h.torso.rotation.x+=(lanza*.3-tira*.22);
+      break;}
+    case 'comer':{
+      const bocado=golpe(3);
+      e.brazoDer.rotation.x=(-.5-bocado*1.55)*env;e.codoDer.rotation.x=(-.4-bocado*1.5)*env;
+      e.brazoIzq.rotation.x=-.35*env;e.codoIzq.rotation.x=-.8*env;
+      if(h.cabeza)h.cabeza.rotation.x+=bocado*.22*env;
+      break;}
+    case 'beber':{
+      e.brazoDer.rotation.x=-1.95*env;e.codoDer.rotation.x=-1.85*env;
+      e.brazoIzq.rotation.x=-.3*env;e.codoIzq.rotation.x=-.6*env;
+      if(h.cabeza)h.cabeza.rotation.x-=.38*env;
+      break;}
+    case 'curar':case 'reanimar':{
+      if(tipo==='reanimar'){agachar(.85);
+        const presion=golpe(5);
+        e.brazoDer.rotation.x=(-1.25+presion*.3)*env;e.codoDer.rotation.x=-.12*env;
+        e.brazoIzq.rotation.x=(-1.25+presion*.3)*env;e.codoIzq.rotation.x=-.12*env;
+      }else{
+        e.brazoDer.rotation.x=-.85*env;e.codoDer.rotation.x=-1.5*env;
+        e.brazoIzq.rotation.x=-.55*env;e.codoIzq.rotation.x=-1.25*env;
+        if(h.cabeza)h.cabeza.rotation.x+=.4*env;
+        if(h.torso)h.torso.rotation.x+=.18*env;
+      }
+      break;}
+    case 'recargarAccion':{
+      const p=f;
+      e.brazoDer.rotation.x=-1.15*env;e.codoDer.rotation.x=-.35*env;
+      e.brazoIzq.rotation.x=(-.5-Math.sin(p*Math.PI)*.85)*env;
+      e.codoIzq.rotation.x=(-.4-Math.sin(p*Math.PI)*.9)*env;
+      if(h.cabeza)h.cabeza.rotation.x+=.3*env;
+      break;}
+    case 'puerta':
+      e.brazoDer.rotation.x=-1.35*env;e.codoDer.rotation.x=-.15*env;
+      if(h.torso)h.torso.rotation.y-=.22*env;break;
+    case 'empujar':
+      if(h.torso){h.torso.rotation.x+=.5*env;h.torso.position.y-=.08*env;}
+      e.brazoDer.rotation.x=-1.3*env;e.codoDer.rotation.x=-.1*env;
+      e.brazoIzq.rotation.x=-1.3*env;e.codoIzq.rotation.x=-.1*env;
+      e.piernaIzq.rotation.x+=.5*env;e.rodillaIzq.rotation.x+=.7*env;
+      e.piernaDer.rotation.x-=.4*env;break;
+    case 'romper':{
+      const g=golpe(2);
+      if(h.torso)h.torso.rotation.x+=(-.15+g*.5)*env;
+      e.brazoDer.rotation.x=(-2.5+g*2.0)*env;e.codoDer.rotation.x=(-.8+g*.7)*env;
+      e.brazoIzq.rotation.x=-.6*env;e.codoIzq.rotation.x=-.7*env;
+      break;}
+    case 'acariciar':case 'alimentar':{
+      agachar(.58);
+      const caricia=Math.sin(tiempo*5.2)*.3*env;
+      e.brazoDer.rotation.x=-1.0*env+caricia;e.codoDer.rotation.x=-.3*env;
+      e.brazoIzq.rotation.x=-.5*env;e.codoIzq.rotation.x=-.8*env;
+      break;}
+    case 'hablar':case 'reclutar':{
+      const gesto=Math.sin(tiempo*4.4)*.4*env;
+      e.brazoDer.rotation.x=-.85*env+gesto;e.codoDer.rotation.x=-.65*env;
+      e.brazoIzq.rotation.x=-.35*env-gesto*.6;e.codoIzq.rotation.x=-.8*env;
+      if(h.cabeza)h.cabeza.rotation.y+=Math.sin(tiempo*2.2)*.14*env;
+      break;}
+    case 'levantarse':
+      agachar(.8*(1-f));break;
+    case 'coche':
+      agachar(.42);
+      e.brazoDer.rotation.x=-1.25*env;e.codoDer.rotation.x=-.3*env;
+      if(h.torso)h.torso.rotation.y+=.4*env;
+      e.piernaDer.rotation.x+=.65*env;e.rodillaDer.rotation.x+=.9*env;break;
+    case 'hoguera':case 'fuente':{
+      agachar(.55);
+      const frota=Math.sin(tiempo*9)*.35*env;
+      e.brazoDer.rotation.x=-1.1*env+frota;e.codoDer.rotation.x=-.5*env;
+      e.brazoIzq.rotation.x=-1.1*env-frota;e.codoIzq.rotation.x=-.5*env;
+      break;}
+    case 'cama':
+      agachar(.7);
+      e.brazoDer.rotation.x=-.8*env;e.brazoIzq.rotation.x=-.8*env;
+      e.codoDer.rotation.x=-.9*env;e.codoIzq.rotation.x=-.9*env;break;
+    case 'antorcha':
+      e.brazoDer.rotation.x=-2.25*env;e.codoDer.rotation.x=-.35*env;
+      e.brazoIzq.rotation.x=-.4*env;break;
+    case 'vadear':{
+      const braceo=Math.sin(tiempo*3.4);
+      e.brazoIzq.rotation.x=-1.15+braceo*.75;e.brazoDer.rotation.x=-1.15-braceo*.75;
+      e.codoIzq.rotation.x=-.7;e.codoDer.rotation.x=-.7;
+      e.piernaIzq.rotation.x+=Math.max(0,braceo)*.7;
+      e.piernaDer.rotation.x+=Math.max(0,-braceo)*.7;
+      e.rodillaIzq.rotation.x+=Math.max(0,braceo)*.9;
+      e.rodillaDer.rotation.x+=Math.max(0,-braceo)*.9;
+      if(h.torso)h.torso.rotation.x+=.18;
+      break;}
+  }
+}
+// Temblor del arbol talado: se mueven solo sus instancias y se restauran
+const _m4Arbol=new THREE.Matrix4(),_qArbol=new THREE.Quaternion(),
+      _eArbol=new THREE.Euler(),_vArbol=new THREE.Vector3(),_sArbol=new THREE.Vector3();
+function _matrizArbol(arbol,temblor){
+  const mallas=window.__bosqueMallas;if(!mallas||arbol.indice===undefined)return;
+  const i=arbol.indice,esc=arbol.escala;
+  _eArbol.set(Math.sin(temblor*22)*.028*temblor,arbol.rot,Math.cos(temblor*19)*.034*temblor);
+  _qArbol.setFromEuler(_eArbol);
+  _vArbol.set(arbol.x,arbol.h+1.3*esc,arbol.z);_sArbol.set(esc,esc,esc);
+  _m4Arbol.compose(_vArbol,_qArbol,_sArbol);mallas.troncos.setMatrixAt(i,_m4Arbol);
+  _vArbol.set(arbol.x,arbol.h+(arbol.esPino?5.4:4.6)*esc,arbol.z);
+  _sArbol.set(esc,esc*(arbol.esPino?1:.92),esc);
+  _m4Arbol.compose(_vArbol,_qArbol,_sArbol);
+  (arbol.esPino?mallas.pinos:mallas.robles).setMatrixAt(i,_m4Arbol);
+  for(let tI=0;tI<2;tI++){
+    _eArbol.set(Math.sin(temblor*22+tI)*.04*temblor,arbol.rot+tI*Math.PI/2,
+      Math.cos(temblor*19+tI)*.045*temblor);
+    _qArbol.setFromEuler(_eArbol);
+    _vArbol.set(arbol.x,arbol.h+(arbol.esPino?5.6:4.9)*esc,arbol.z);
+    _sArbol.set(esc*(arbol.esPino?.82:1.08),esc*(arbol.esPino?1.22:.96),esc);
+    _m4Arbol.compose(_vArbol,_qArbol,_sArbol);
+    mallas.tarjetasCopa.setMatrixAt(i*2+tI,_m4Arbol);
+  }
+  mallas.troncos.instanceMatrix.needsUpdate=true;
+  mallas.pinos.instanceMatrix.needsUpdate=true;
+  mallas.robles.instanceMatrix.needsUpdate=true;
+  mallas.tarjetasCopa.instanceMatrix.needsUpdate=true;
+}
+function actualizarAcciones(dt,tiempo){
+  const ahora=performance.now()/1000;
+  // Arboles temblando por la tala
+  for(let i=arbolesTemblando.length-1;i>=0;i--){
+    const t=arbolesTemblando[i],restante=t.hasta-ahora;
+    if(restante<=0){_matrizArbol(t.arbol,0);arbolesTemblando.splice(i,1);}
+    else _matrizArbol(t.arbol,Math.min(1,restante));
+  }
+  if(!accionLocal)return;
+  const f=(ahora-accionLocal.inicio)/accionLocal.duracion;
+  // Cancelable al moverse: si echas a andar/correr, la pose se corta
+  if(typeof jugador!=='undefined'&&jugador.velocidad>2.6&&f>.18){
+    cancelarAccion();return;
+  }
+  if(f>=1){cancelarAccion();return;}
+  const barra=document.getElementById('accionBarra');
+  if(barra)barra.style.width=Math.round(f*100)+'%';
+  // Golpes de tala/construccion: hojas, astillas y sonido al impactar
+  const golpesTotales=accionLocal.tipo==='talar'?3
+    :accionLocal.tipo==='construir'||accionLocal.tipo==='mesa'?4
+    :accionLocal.tipo==='romper'?2:0;
+  if(golpesTotales){
+    const golpeActual=Math.floor(f*golpesTotales);
+    if(golpeActual>accionLocal.golpes){
+      accionLocal.golpes=golpeActual;
+      const d=accionLocal.datos||{};
+      const x=d.x!==undefined?d.x:jugador.x,z=d.z!==undefined?d.z:jugador.z;
+      estallar(x,alturaTerreno(x,z)+1.5,z,
+        accionLocal.tipo==='talar'?0x6f9a4a:0xd8b878,12,2.4);
+      sonido('golpe');
+    }
+  }
+}
+
 // ---------- Estado del jugador ----------
 const jugador={
   x:SPAWN.x,z:SPAWN.z,y:alturaTerreno(SPAWN.x,SPAWN.z),vy:0,angulo:Math.PI/2,
@@ -2545,6 +2978,10 @@ function aplicarVista(){
   if(typeof visualJugador!=='undefined')visualJugador.grupo.visible=!primera;
   armaVisual.visible=!primera;
   vistaArma.visible=primera&&jugando;
+  if(primera&&accionLocal&&ACCIONES[accionLocal.tipo].herramienta)
+    for(const v of Object.values(vistaArmas))v.visible=false;
+  else if(primera&&typeof jugador!=='undefined')
+    for(const [clave,v] of Object.entries(vistaArmas))v.visible=clave===jugador.arma;
 }
 function alternarVista(){
   ajustes.vista=esPrimera()?'tercera':'primera';guardarAjustes();
@@ -4076,52 +4513,44 @@ async function atrezoCC0(){
     [RUTAS.industrial('solar-panel-landscape'),-172,42,2.2,0.5,170],
     [RUTAS.industrial('shipping-container-a'),-132,-34,2.6,0.25,190],
     [RUTAS.industrial('shipping-container-b'),-126,-38,2.6,-0.15,190],
-    [RUTAS.industrial('shipping-container-a'),58,58,2.6,1.1,190],
+    [RUTAS.industrial('shipping-container-a'),-206,262,2.6,1.1,190], // puerto, no en la calle
     [RUTAS.industrial('shipping-container-b'),206,-46,2.6,0.7,190],
     [RUTAS.industrial('shipping-container-a'),200,-40,2.6,0.7,190]
   ];
   for(const [ruta,x,z,alt,rot,dist] of hitos)
     trabajos.push(colocar(ruta,x,z,alt,rot,dist));
-  // Vida de plaza en cada pueblo: bancos, mesas, comida y cajas
+  // Plaza: solo mobiliario urbano logico y a escala real, en el borde y
+  // sin invadir calles, puertas ni coches. Nada de sofas/alfombras/comida
+  // gigantes en medio de la calle: eso va dentro de las casas.
   const plaza=[
-    [RUTAS.mueble('bench'),0.85],[RUTAS.mueble('table'),0.78],
-    [RUTAS.mueble('chair'),0.9],[RUTAS.mueble('pottedPlant'),0.8],
-    [RUTAS.mueble('cardboardBoxOpen'),0.55],[RUTAS.comida('carton'),0.42],
-    [RUTAS.comida('bag'),0.5],[RUTAS.comida('can'),0.28],
-    [RUTAS.comida('soda-bottle'),0.34],[RUTAS.comida('bread'),0.24]
+    [RUTAS.mueble('bench'),0.82],[RUTAS.mueble('pottedPlant'),0.75],
+    [RUTAS.mueble('bench'),0.82],[RUTAS.mueble('cardboardBoxOpen'),0.45]
   ];
   PUEBLOS.forEach((pueblo,pi)=>{
     plaza.forEach(([ruta,alt],i)=>{
-      const a=(i/plaza.length)*Math.PI*2+pi*0.7;
-      const r=13+(i%3)*4.5;
+      const a=(i/plaza.length)*Math.PI*2+pi*0.7+0.5;
+      const r=17.5;
       const x=pueblo.x+Math.cos(a)*r,z=pueblo.z+Math.sin(a)*r;
-      if(Math.abs(z)<9)return;
+      if(!sitioLibre(x,z,1.6,true))return;
       trabajos.push(colocar(ruta,x,z,alt,a+Math.PI/2,130));
     });
-    // Rincón de descanso junto a la plaza
-    trabajos.push(colocar(RUTAS.mueble('loungeSofaLong'),
-      pueblo.x+16,pueblo.z-13,0.85,pi*1.3,140));
-    trabajos.push(colocar(RUTAS.mueble('rugRectangle'),
-      pueblo.x+16,pueblo.z-11.2,0.06,pi*1.3,110));
-    trabajos.push(colocar(RUTAS.mueble('lampSquareFloor'),
-      pueblo.x+18.4,pueblo.z-13.6,1.55,0,130));
   });
   // Muebles y comida dentro de los edificios transitables (coords locales)
   const interiorPorTipo={
     casa:[[RUTAS.mueble('loungeSofaLong'),-0.3,0.3,0.85,0],
-          [RUTAS.mueble('televisionModern'),-0.3,-0.38,0.62,0],
+          [RUTAS.mueble('televisionModern'),-0.3,-0.38,0.55,0],
           [RUTAS.mueble('rugRectangle'),-0.3,0.05,0.06,0],
           [RUTAS.mueble('kitchenFridge'),0.38,-0.34,1.8,0],
-          [RUTAS.comida('apple'),0.05,0.18,0.16,0]],
+          [RUTAS.comida('apple'),0.05,0.18,0.09,0]],
     bar:[[RUTAS.mueble('table'),-0.28,0.22,0.78,0.4],
          [RUTAS.mueble('chair'),-0.36,0.22,0.9,1.2],
-         [RUTAS.comida('soda'),-0.28,0.22,0.24,0,0.8],
-         [RUTAS.comida('bottle-oil'),0.12,-0.34,0.34,0,1.05]],
-    supermercado:[[RUTAS.comida('carton'),-0.36,0.3,0.42,0.3],
-                  [RUTAS.comida('can'),0.3,-0.3,0.28,0,1.15],
-                  [RUTAS.comida('can-small'),0.36,-0.3,0.22,0,1.15],
-                  [RUTAS.comida('bread'),0.24,-0.3,0.24,0,1.15],
-                  [RUTAS.comida('bag'),0.38,0.28,0.5,0.8]],
+         [RUTAS.comida('soda'),-0.28,0.22,0.15,0,0.8],
+         [RUTAS.comida('bottle-oil'),0.12,-0.34,0.26,0,1.05]],
+    supermercado:[[RUTAS.comida('carton'),-0.36,0.3,0.3,0.3],
+                  [RUTAS.comida('can'),0.3,-0.3,0.12,0,1.15],
+                  [RUTAS.comida('can-small'),0.36,-0.3,0.09,0,1.15],
+                  [RUTAS.comida('bread'),0.24,-0.3,0.14,0,1.15],
+                  [RUTAS.comida('bag'),0.38,0.28,0.38,0.8]],
     hospital:[[RUTAS.mueble('bedSingle'),0.34,0.3,0.72,Math.PI/2],
               [RUTAS.mueble('desk'),-0.34,0.3,0.78,0],
               [RUTAS.mueble('computerScreen'),-0.34,0.3,0.46,0,0.8]],
@@ -4129,7 +4558,7 @@ async function atrezoCC0(){
                [RUTAS.mueble('computerScreen'),0.3,0.3,0.46,Math.PI,0.8],
                [RUTAS.mueble('bookcaseOpen'),-0.38,0.05,1.9,Math.PI/2]],
     farmacia:[[RUTAS.mueble('bookcaseOpen'),0.38,0.05,1.9,-Math.PI/2],
-              [RUTAS.comida('carton'),-0.36,0.3,0.42,0.2]]
+              [RUTAS.comida('carton'),-0.36,0.3,0.3,0.2]]
   };
   for(const ed of edificiosTransitables){
     for(const [ruta,fx,fz,alt,rot,yExtra=0] of (interiorPorTipo[ed.tipo]||[]))
@@ -4600,35 +5029,38 @@ function danarJugador(dano){
 }
 function reanimarLocal(){
   jugador.caido=false;jugador.vida=45;jugador.muerto=false;
+  iniciarAccion('levantarse');
   aviso('¡Reanimado! A seguir, con cuidado.',4);sonido('logro');
 }
 function usarBotiquin(){
   if(inventario.botiquin<=0){aviso('No tienes botiquines.');return;}
   if(jugador.vida>92){aviso('Estás bien, guarda el botiquín.');return;}
   inventario.botiquin--;jugador.vida=Math.min(100,jugador.vida+42);sonido('logro');
+  iniciarAccion('curar');
 }
 function comer(clave){
   if((!clave||clave==='cocinado')&&inventario.cocinado>0){
     inventario.cocinado--;jugador.hambre=Math.min(100,jugador.hambre+66);
     jugador.vida=Math.min(100,jugador.vida+14);
     jugador.energia=Math.min(100,jugador.energia+30);
-    aviso('🍲 Comida cocinada: tripa llena y fuerzas renovadas.',3);sonido('logro');return;
+    aviso('🍲 Comida cocinada: tripa llena y fuerzas renovadas.',3);sonido('logro');iniciarAccion('comer');return;
   }
   if((!clave||clave==='comida')&&inventario.comida>0){
     inventario.comida--;jugador.hambre=Math.min(100,jugador.hambre+38);
-    jugador.vida=Math.min(100,jugador.vida+4);sonido('logro');return;
+    jugador.vida=Math.min(100,jugador.vida+4);sonido('logro');iniciarAccion('comer');return;
   }
   if((!clave||clave==='pescado')&&inventario.pescado>0){
     inventario.pescado--;jugador.hambre=Math.min(100,jugador.hambre+18);
     jugador.vida=Math.max(5,jugador.vida-6);
     aviso('🐟 Pescado crudo… llena poco y sienta mal. Cocínalo en un fogón.',3.6);
-    sonido('golpe');return;
+    sonido('golpe');iniciarAccion('comer');return;
   }
   aviso('No tienes comida. Saquea, caza o pesca en el lago y el puerto.');
 }
 function beber(){
   if(inventario.agua<=0){aviso('No tienes agua.');return;}
   inventario.agua--;jugador.sed=Math.min(100,jugador.sed+42);sonido('logro');
+  iniciarAccion('beber');
 }
 function recargar(){
   const def=ARMAS[jugador.arma];
@@ -4644,18 +5076,19 @@ function recargar(){
   recargandoHasta=performance.now()/1000+def.recarga;
   aviso(`Recargando ${def.nombre.toLowerCase()}… ${cargadores[jugador.arma]} / ${def.cargador}`,1.8);
   sonido('recarga');recargandoVisual=1;
+  iniciarAccion('recargarAccion',{duracion:def.recarga});
   setTimeout(()=>sonido('recarga'),Math.max(300,def.recarga*620));
 }
 function craftear(){
   if(inventario.tela>=2){
     inventario.tela-=2;inventario.botiquin++;
-    aviso('Venda crafteada: +1 botiquín');sonido('logro');
+    aviso('Venda crafteada: +1 botiquín');sonido('logro');iniciarAccion('craftear');
   }else aviso('Venda: necesitas 2 de tela (X munición · G antorcha · Z trampa)');
 }
 function craftearMunicion(){
   if(inventario.madera>=5&&inventario.metal>=2){
     inventario.madera-=5;inventario.metal-=2;inventario.municion+=12;
-    aviso('Munición improvisada: +12 balas');sonido('logro');
+    aviso('Munición improvisada: +12 balas');sonido('logro');iniciarAccion('craftear');
   }else aviso('Munición: 5 madera + 2 metal = 12 balas');
 }
 function intentarAsentamiento(){
@@ -4666,7 +5099,7 @@ function intentarAsentamiento(){
   }
   if(inventario.madera<20){aviso(`Necesitas 20 de madera (tienes ${inventario.madera}). Tala con F junto a un árbol.`);return;}
   inventario.madera-=20;
-  crearAsentamiento(jugador.x,jugador.z);
+  crearAsentamiento(jugador.x,jugador.z);iniciarAccion('construir',{x:jugador.x,z:jugador.z});
   aviso('Asentamiento creado. Rescata supervivientes y tráelos aquí.',5);
   objetivo(hijoRescatado?'Protege a tu hijo y haz crecer el asentamiento':'Encuentra a tu hijo');
   sonido('logro');
@@ -4678,7 +5111,7 @@ function intentarHuerto(){
     enviarAlAnfitrion({tipo:'huerto'});return;
   }
   if(inventario.madera<10){aviso('El huerto cuesta 10 de madera.');return;}
-  inventario.madera-=10;construirHuerto();
+  inventario.madera-=10;construirHuerto();iniciarAccion('construir',{x:jugador.x,z:jugador.z});
   aviso('Huerto construido. Planta con semillas: se cosecha solo con agricultores.');
   sonido('logro');
 }
@@ -4693,7 +5126,7 @@ function intentarMuros(){
   if(inventario.madera<coste){aviso(`Mejorar muros cuesta ${coste} de madera.`);return;}
   inventario.madera-=coste;asentamiento.muros++;
   asentamiento.nivel=1+asentamiento.muros;
-  construirMuros();
+  construirMuros();iniciarAccion('construir',{x:jugador.x,z:jugador.z});
   aviso('Muros nivel '+asentamiento.muros);sonido('logro');
 }
 
@@ -4727,6 +5160,13 @@ function difundirEstadoMundo(accion,entrada,extraId){
 function ejecutarInteraccionMundo(accion,entrada,quien='local',extraId){
   if(!entrada)return;
   const esLocal=quien==='local';
+  if(esLocal){
+    const mapaAccion={puerta:'puerta',caja:'romper',barril:'romper',bayas:'bayas',
+      setas:'bayas',hoguera:'hoguera',coche:'registrar',cadaver:'registrar',
+      cajaMovible:'empujar',fuente:'fuente',pozo:'fuente',mesa:'mesa',
+      pesca:'pescar',cocina:'cocinar',cama:'cama'};
+    if(mapaAccion[accion])iniciarAccion(mapaAccion[accion],{x:entrada.x,z:entrada.z});
+  }
   if(accion==='puerta'&&entrada.puerta){
     const puerta=entrada.puerta;
     puerta.abierta=!puerta.abierta;
@@ -5062,9 +5502,18 @@ function interactuar(){
   interaccionActual=null;$('interactuar').style.display='none';
   _ultimaDeteccion=0; // re-detectar en el siguiente fotograma
   recogiendoVisual=1;sonido('recoger');
+  if(accion.tipo==='botin')iniciarAccion('recoger',{x:accion.botin.x,z:accion.botin.z});
+  else if(accion.tipo==='superviviente')iniciarAccion('reclutar');
+  else if(accion.tipo==='menuSuperviviente')iniciarAccion('hablar');
+  else if(accion.tipo==='perro')iniciarAccion(
+    accion.animal===perroCompanero.animal
+      ?(accion.animal.vida<92&&inventario.comida>0?'alimentar':'acariciar'):'acariciar');
+  else if(accion.tipo==='talar')iniciarAccion('talar',
+    {arbol:accion.arbol,x:accion.arbol.x,z:accion.arbol.z});
   if(accion.tipo==='reanimar'){
     reanimando={id:accion.remoto.id,nombre:accion.remoto.nombre,
       hasta:performance.now()/1000+3};
+    iniciarAccion('reanimar',{duracion:3});
     aviso(`Reanimando a ${accion.remoto.nombre}… quédate cerca.`,3.2);
     sonido('golpe');return;
   }
@@ -5303,7 +5752,7 @@ function actualizarJugador(dt,tiempo){
   if(jugador.y<suelo){jugador.y=suelo;jugador.vy=0;}
   grupoJugador.position.set(jugador.x,jugador.y,jugador.z);
   // Agachado/recoger: el cuerpo se encoge con suavidad (escala visual)
-  const escalaY=agachado?0.78:recogiendoVisual>0?1-recogiendoVisual*0.2:1;
+  const escalaY=agachado?0.78:1;
   grupoJugador.scale.y+=(escalaY-grupoJugador.scale.y)*Math.min(dt*12,1);
   recogiendoVisual=Math.max(0,recogiendoVisual-dt*2.4);
   recargandoVisual=Math.max(0,recargandoVisual-dt*0.9);
@@ -5329,6 +5778,14 @@ function actualizarJugador(dt,tiempo){
     if(entidad.armaBate)entidad.armaBate.visible=!esArmaFuego(jugador.arma);
   }else{
     animarHumanoide(visualJugador,jugador.velocidad,tiempo,jugador.ataque,jugador.arma);
+    // Pose de la accion en curso (recoger, talar, construir...)
+    if(accionLocal){
+      const fAcc=(performance.now()/1000-accionLocal.inicio)/accionLocal.duracion;
+      if(fAcc<1)animarAccion(visualJugador,accionLocal.tipo,fAcc,tiempo);
+    }else if(alturaTerreno(jugador.x,jugador.z)<0.18&&jugador.velocidad>0.6
+             &&!dentroDeCueva(jugador.x,jugador.z)){
+      animarAccion(visualJugador,'vadear',0.5,tiempo); // vadear/nadar en la orilla
+    }
   }
   // Necesidades
   jugador.hambre=Math.max(0,jugador.hambre-dt*0.32);
@@ -5564,8 +6021,25 @@ function actualizarCamara(dt,tiempo){
     vistaArma.position.x+=(tx-vistaArma.position.x)*Math.min(dt*14,1);
     vistaArma.position.y+=(ty-vistaArma.position.y)*Math.min(dt*14,1);
     vistaArma.position.z+=(tz+jugador.ataque*0.07-vistaArma.position.z)*Math.min(dt*18,1);
+    let poseVM=0,desplVM=0;
+    if(accionLocal){
+      const fVM=(performance.now()/1000-accionLocal.inicio)/accionLocal.duracion;
+      const envVM=Math.sin(Math.min(fVM,1)*Math.PI);
+      if(['talar','romper'].includes(accionLocal.tipo))
+        poseVM=(-.9+((fVM*3)%1<.55?((fVM*3)%1)/.55:1-(((fVM*3)%1)-.55)/.45)*1.5)*envVM;
+      else if(['construir','mesa','craftear','trampa'].includes(accionLocal.tipo))
+        poseVM=(-.6+Math.abs(Math.sin(fVM*Math.PI*4))*.9)*envVM;
+      else if(['recoger','buscar','registrar','bayas','acariciar','alimentar','reanimar'].includes(accionLocal.tipo)){
+        poseVM=.75*envVM;desplVM=-.13*envVM;}
+      else if(['comer','beber','curar'].includes(accionLocal.tipo)){
+        poseVM=-.55*envVM;desplVM=.1*envVM;}
+      else if(accionLocal.tipo==='pescar')poseVM=-.45*envVM;
+      else if(accionLocal.tipo==='cocinar')poseVM=(.35+Math.sin(tiempo*4.6)*.22)*envVM;
+      else poseVM=.4*envVM;
+    }
+    vistaArma.position.y+=desplVM;
     vistaArma.rotation.x=(recargandoVisual>0?Math.sin(recargandoVisual*Math.PI)*0.9:0)
-      +jugador.ataque*0.24+(agachado?0.12:0);
+      +jugador.ataque*0.24+(agachado?0.12:0)+poseVM;
     vistaArma.rotation.z=Math.sin(tiempo*1.6)*0.008+(jugador.velocidad>0.6?Math.cos(tiempo*8.2)*0.012:0);
     return;
   }
@@ -5775,7 +6249,7 @@ function alternarAntorcha(){
     antorcha={luz,llama};escena.add(luz,llama);
     aviso('Antorcha crafteada. G para encender/apagar (atrae infectados de noche).',4);
   }
-  antorchaEncendida=!antorchaEncendida;sonido('golpe');
+  antorchaEncendida=!antorchaEncendida;sonido('golpe');iniciarAccion('antorcha');
 }
 let ultimoPaso=0,ultimoGrunido=0;
 function sonidoPaso(enCarretera){
@@ -5843,8 +6317,9 @@ function colocarTrampa(){
   inventario.madera-=6;
   const dir=direccionCamara();
   const x=jugador.x+dir.x*2.2,z=jugador.z+dir.z*2.2;
-  if(modoRed==='invitado'){enviarAlAnfitrion({tipo:'trampa',x,z});aviso('Trampa colocada');return;}
+  if(modoRed==='invitado'){enviarAlAnfitrion({tipo:'trampa',x,z});aviso('Trampa colocada');iniciarAccion('trampa',{x,z});return;}
   crearTrampa(x,z);aviso('Trampa de pinchos colocada');sonido('golpe');
+  iniciarAccion('trampa',{x,z});
 }
 function crearTrampa(x,z){
   const g=new THREE.Group();g.position.set(x,alturaTerreno(x,z),z);
@@ -5864,7 +6339,7 @@ function alternarVehiculo(){
   if(vehiculoActual){
     const c=vehiculoActual;vehiculoActual=null;
     jugador.x=c.x+3.2;jugador.z=c.z+1.5;jugador.velocidad=0;
-    aviso('Has bajado del coche');return;
+    aviso('Has bajado del coche');iniciarAccion('coche');return;
   }
   let mejor=null,mejorDist=4.6;
   for(const c of cochesColocados){
@@ -5879,7 +6354,7 @@ function alternarVehiculo(){
       aviso('Has echado combustible al coche');
     }else{aviso('Sin combustible. Saquea bidones en gasolineras y pueblos.');return;}
   }
-  vehiculoActual=mejor;
+  vehiculoActual=mejor;iniciarAccion('coche');
   aviso(`Conduciendo · combustible ${Math.round(mejor.combustible)}% · W/S acelerar, A/D girar, H bajar`,4.5);
   sonido('golpe');
 }
@@ -6496,6 +6971,7 @@ function procesarMensajeInvitado(id,m){
     remoto.velocidad=m.velocidad;remoto.arma=m.arma;
     if(m.vida!==undefined)remoto.vida=m.vida;
     if(m.caido!==undefined)remoto.caido=m.caido;
+    remoto.accion=m.accion||null;
     if(remoto.x===SPAWN.x&&remoto.z===SPAWN.z){remoto.x=m.x;remoto.z=m.z;}
   }else if(m.tipo==='disparo'||m.tipo==='golpe'){
     // Ruido e impacto calculados por el anfitrión, con el arma del invitado
@@ -6680,6 +7156,7 @@ function procesarMensajeAnfitrion(m){
       remoto.velocidad=j.velocidad;remoto.arma=j.arma;
       if(j.vida!==undefined)remoto.vida=j.vida;
       if(j.caido!==undefined)remoto.caido=j.caido;
+      remoto.accion=j.accion||null;
     }
     for(const id of [...jugadoresRemotos.keys()])
       if(!idsJugadores.has(id))quitarRemoto(id);
@@ -6782,11 +7259,13 @@ function construirInstantanea(){
   const jugadores=[{id:peer?peer.id:'anfitrion',nombre:miNombre,
     x:jugador.x,z:jugador.z,rot:grupoJugador.rotation.y,
     velocidad:jugador.velocidad,arma:jugador.arma,
-    vida:Math.round(jugador.vida),caido:jugador.caido,aspecto}];
+    vida:Math.round(jugador.vida),caido:jugador.caido,aspecto,
+    accion:faseAccionLocal()}];
   for(const remoto of jugadoresRemotos.values())
     jugadores.push({id:remoto.id,nombre:remoto.nombre,x:remoto.x,z:remoto.z,
       rot:remoto.grupo.rotation.y,velocidad:remoto.velocidad,arma:remoto.arma,
-      vida:Math.round(remoto.vida??100),caido:!!remoto.caido,aspecto:remoto.aspecto});
+      vida:Math.round(remoto.vida??100),caido:!!remoto.caido,aspecto:remoto.aspecto,
+      accion:remoto.accion||null});
   return {tipo:'instantanea',completa:true,horaDecimal,dia,hijoRescatado,
     misiones:{...misiones},
     // y = suelo real (cueva/interior): sin ella el invitado los ponia sobre
@@ -6823,14 +7302,22 @@ function actualizarRed(dt,tiempo){
       reproducir(remoto,v>5.4?'sprint':(v>0.6?'walk':(esArmaFuego(remoto.arma)?'holding-right':'idle')));
       if(remoto.armaPistola)remoto.armaPistola.visible=esArmaFuego(remoto.arma);
       if(remoto.armaBate)remoto.armaBate.visible=!esArmaFuego(remoto.arma);
-    }else animarHumanoide(remoto.visual,remoto.velocidad||0,tiempo,0,remoto.arma);
+    }else{
+      animarHumanoide(remoto.visual,remoto.velocidad||0,tiempo,0,remoto.arma);
+      if(remoto.accion&&ACCIONES[remoto.accion.tipo]){
+        mostrarHerramienta(remoto.visual,ACCIONES[remoto.accion.tipo].herramienta);
+        animarAccion(remoto.visual,remoto.accion.tipo,
+          Math.min(remoto.accion.fase||0,1),tiempo);
+      }else mostrarHerramienta(remoto.visual,null);
+    }
   }
   if(modoRed==='solo'||!jugando)return;
   if(tiempo-ultimoEnvioJugador>0.1){
     ultimoEnvioJugador=tiempo;
     const estado={tipo:'estado',nombre:miNombre,x:jugador.x,z:jugador.z,
       rot:grupoJugador.rotation.y,velocidad:jugador.velocidad,arma:jugador.arma,
-      vida:Math.round(jugador.vida),caido:jugador.caido,aspecto};
+      vida:Math.round(jugador.vida),caido:jugador.caido,aspecto,
+      accion:faseAccionLocal()};
     if(modoRed==='invitado')enviarAlAnfitrion(estado);
   }
   if(modoRed==='anfitrion'&&tiempo-ultimaInstantanea>0.2){
@@ -7317,11 +7804,10 @@ function actualizarGraficosVivos(dt,tiempo,esNoche){
       if(modo<2){const zona=zonasUrbanas[entero(0,1)];
         const a=Math.random()*Math.PI*2,r=Math.sqrt(Math.random())*zona.radio;
         x=zona.x+Math.cos(a)*r;z=zona.z+Math.sin(a)*r;}
-      else if(modo===2){x=aleatorio(-290,290);z=aleatorio(-7.5,7.5);} // carretera
-      else if(modo===3){const p=PUEBLOS[entero(0,1)];x=p.x+aleatorio(-6,6);z=aleatorio(-8,p.z);}
+      else if(modo===2){x=aleatorio(-290,290);z=(Math.random()<0.5?-1:1)*aleatorio(6.8,9.2);} // arcen
+      else if(modo===3){const p=PUEBLOS[entero(0,1)];x=p.x+(Math.random()<0.5?-1:1)*aleatorio(4.8,7.5);z=aleatorio(-8,p.z);} // borde calle
       else{x=aleatorio(-60,150);z=aleatorio(16,44);} // bajo la autopista
-      if(dIsla(x,z)>0.95||enPuerto(x,z)||enZonaCueva(x,z))continue;
-      if(edificiosColocados.some(ed=>Math.hypot(x-ed.x,z-ed.z)<Math.max(ed.ancho,ed.fondo)*.62))continue;
+      if(dIsla(x,z)>0.95||enPuerto(x,z)||!sitioLibre(x,z,0.35))continue;
       if(torres.some(t=>Math.hypot(x-t.x,z-t.z)<Math.max(t.ancho,t.fondo)*.62))continue;
       const h=alturaTerreno(x,z);if(h<1.05||h>26)continue;
       poner(hierba,n,x,h,z,Math.random()*Math.PI,aleatorio(.6,1.25),aleatorio(.5,1.0),1);
@@ -7341,7 +7827,7 @@ function actualizarGraficosVivos(dt,tiempo,esNoche){
     charcos.renderOrder=3;
     let n=0;
     const charco=(x,z,rx,rz)=>{
-      if(n>=MAX)return;
+      if(n>=MAX||!sitioLibre(x,z,0.4,true))return;
       const y=Math.max(alturaTerreno(x,z),alturaTerreno(x+rx*.65,z),
         alturaTerreno(x-rx*.65,z),alturaTerreno(x,z+rz*.65),
         alturaTerreno(x,z-rz*.65))+.075;
@@ -7363,6 +7849,7 @@ function actualizarGraficosVivos(dt,tiempo,esNoche){
       for(let i=0;i<n;i++){
         const x=x0+dx*i+aleatorio(-1.2,1.2),z=z0+dz*i+aleatorio(-1.2,1.2);
         if(Math.hypot(x-SPAWN.x,z-SPAWN.z)<24)continue;
+        if(!sitioLibre(x,z,1.6,true))continue; // no dentro de casas ni sobre otros coches
         coches.push({x,z,rotY:rotBase+aleatorio(-.35,.35),
           hundido:aleatorio(0,.035),
           volcado:Math.random()<.16,
@@ -7430,7 +7917,7 @@ function actualizarGraficosVivos(dt,tiempo,esNoche){
       [-92,10],[-38,-11],[74,11],[142,-11],[196,10]              // carretera
     ];
     for(const [x,z] of sitios){
-      if(edificiosColocados.some(ed=>Math.hypot(x-ed.x,z-ed.z)<12))continue;
+      if(!sitioLibre(x,z,2.6))continue;
       arboles.push({x,z,esc:aleatorio(1.25,1.75),rot:Math.random()*Math.PI*2});
       colisionadores.push({x,z,r:.85});
     }
@@ -7438,7 +7925,7 @@ function actualizarGraficosVivos(dt,tiempo,esNoche){
       geometriaIrregular(new THREE.CylinderGeometry(.3,.72,6.4,10,3),.18,83),MAT.tronco,arboles.length);
     const copas=new THREE.InstancedMesh(
       geometriaIrregular(new THREE.IcosahedronGeometry(2.6,1),.46,89),
-      conRelieve(new THREE.MeshStandardMaterial({map:texRoble,color:0xe4ead8,roughness:1,flatShading:true}),texRoble,2,.45),
+      conRelieve(new THREE.MeshStandardMaterial({map:texRoble,color:0xe4ead8,roughness:1}),texRoble,2,.45),
       arboles.length*5);
     const ramasUrb=new THREE.InstancedMesh(
       (()=>{const g=new THREE.CylinderGeometry(.04,.13,1,6,1,true);g.translate(0,.5,0);return g;})(),
@@ -7631,7 +8118,7 @@ const microDetalle={conteos:{}};
   const libre=(x,z,margen=7)=>{
     if(Math.abs(x)>398||Math.abs(z)>398||dIsla(x,z)>0.97||enZonaCueva(x,z))return false;
     const h=alturaTerreno(x,z);if(h<0.85||h>30)return false;
-    if(edificiosColocados.some(ed=>Math.hypot(x-ed.x,z-ed.z)<Math.max(ed.ancho,ed.fondo)*0.58+margen*0.2))return false;
+    if(!sitioLibre(x,z,0.3,true))return false;
     return true;};
   // Sitios: calles/pueblos/puerto pesan mas; bosque y costa dan el resto.
   const sitio=(urbano=0.62)=>{
@@ -10963,6 +11450,9 @@ window.__juego={jugador,zombis,supervivientes,grupoJugador,humanoide,animarHuman
   huellas,mallaHuellas,cajasMovibles,lucesInterioresVivas,rayosInterior,
   polvoInterior,reflejosEscaparate,actualizarExploracionViva,
   detectarInteraccion,interactuar,rastrearHuellas,actualizarHuellas,
+  iniciarAccion,cancelarAccion,animarAccion,ACCIONES,vistaArma,sitioLibre,
+  get herramientasVM(){return herramientasVM;},
+  get accionLocal(){return accionLocal;},arbolesTemblando,
   actualizarLucesCercanas,actualizarCullingDistancia,perf:_perf,postproceso,actualizarPostproceso,
   actualizarPerroCompanero,aplicarCalidadExploracion,inventario,PUERTO,
   usarBotiquin,comer,beber,craftear,craftearMunicion,guardarPartida,cargarPartida,
@@ -10997,7 +11487,7 @@ function bucle(){
     const remoto=jugadoresRemotos.get(reanimando.id);
     const ahoraSeg=performance.now()/1000;
     if(!remoto||!remoto.caido||distancia2D(jugador,remoto)>4.2||jugador.caido){
-      reanimando=null;aviso('Reanimación interrumpida.',2.4);
+      reanimando=null;cancelarAccion();aviso('Reanimación interrumpida.',2.4);
     }else if(ahoraSeg>=reanimando.hasta){
       const nombre=reanimando.nombre;reanimando=null;
       if(modoRed==='invitado')enviarAlAnfitrion({tipo:'reanimar',objetivoId:remoto.id});
@@ -11022,6 +11512,7 @@ function bucle(){
   actualizarExploracionViva(dt,tiempoTotal,esNoche);
   actualizarPuerto(dt,tiempoTotal,esNoche);
   actualizarZonas(dt,tiempoTotal);
+  actualizarAcciones(dt,tiempoTotal);
   actualizarRed(dt,tiempoTotal);
   for(const mixer of mezcladores){
     const raiz=mixer.getRoot();
