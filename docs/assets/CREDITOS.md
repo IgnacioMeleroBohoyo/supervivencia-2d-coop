@@ -20,6 +20,13 @@ Cada GLB referencia `Textures/colormap.png` dentro de su carpeta.
 | `kenney/mini-characters/` | Mini Characters | https://kenney.nl/assets/mini-characters | Supervivientes e hijo, y respaldo del jugador (animados: idle, walk, sprint, shoot, melee…) |
 | `kenney/survival-kit/` | Survival Kit | https://kenney.nl/assets/survival-kit | Tiendas, barriles, cajas, vallas fortificadas, hoguera |
 | `kenney/graveyard-kit/` | Graveyard Kit | https://kenney.nl/assets/graveyard-kit | Vallas de hierro, pinos torcidos, escombros, farolillos |
+| `kenney/furniture-kit/` | Furniture Kit | https://kenney.nl/assets/furniture-kit | Sofás, mesas, sillas, camas, nevera, TV y alfombras de interiores y plazas (descargado 19/12/2026) |
+| `kenney/food-kit/` | Food Kit | https://kenney.nl/assets/food-kit | Latas, cartones, pan, botellas y bolsas en plazas, bar y supermercado (descargado 19/12/2026) |
+| `kenney/city-kit-industrial/` | City Kit (Industrial) | https://kenney.nl/assets/city-kit-industrial | Torre de agua, molino, chimenea, depósito, paneles solares y contenedores (descargado 19/12/2026) |
+
+De los tres packs nuevos solo se incluyen los GLB ligeros usados en el
+juego (30 modelos, ~580 KB en total) con su `Textures/colormap.png` y su
+`LICENSE.txt` CC0 1.0 en cada carpeta.
 
 Licencia CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
 Crédito sugerido por el autor: «Assets by Kenney (kenney.nl), CC0 1.0».

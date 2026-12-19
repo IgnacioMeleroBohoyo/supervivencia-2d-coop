@@ -3174,8 +3174,12 @@ const RUTAS={
   superviviente:'assets/kenney/mini-characters/character-male-e.glb',
   armaSoresa:n=>'assets/kenney/survival-kit/'+n+'.glb',
   carretera:n=>'assets/kenney/city-kit-roads/'+n+'.glb',
-  supervivencia:n=>'assets/kenney/survival-kit/'+n+'.glb'
+  supervivencia:n=>'assets/kenney/survival-kit/'+n+'.glb',
+  mueble:n=>'assets/kenney/furniture-kit/'+n+'.glb',
+  comida:n=>'assets/kenney/food-kit/'+n+'.glb',
+  industrial:n=>'assets/kenney/city-kit-industrial/'+n+'.glb'
 };
+const propsCC0=[]; // {grupo,x,z,distancia} atrezo CC0 con culling propio
 async function sustituirEdificios(){
   const letrasCasa='abcdefghijklmnop'.split('');
   const letrasComercial='abcdefghijklmn'.split('');
@@ -3415,6 +3419,102 @@ async function atrezoUrbano(){
     }catch(e){/* sin esta pieza */}
   }
 }
+
+async function atrezoCC0(){
+  // Packs CC0 nuevos (19/12/2026): Furniture, Food y City Industrial de
+  // Kenney. Posiciones fijas para todo el grupo, pocos GLB ligeros y
+  // culling por distancia: se ve más pueblo sin saturar el navegador.
+  const colocar=async(ruta,x,z,altura,rotY=0,distancia=150,yExtra=0,padre=null)=>{
+    try{
+      const gltf=await cargarModelo(ruta);
+      const modelo=clonarModelo(gltf);
+      escalarAAltura(modelo,altura);
+      // Acabado cálido coherente sin coste: mate y sin brillos de plástico
+      modelo.traverse(n=>{if(n.isMesh&&n.material){
+        n.material=n.material.clone();
+        if('roughness' in n.material)n.material.roughness=Math.max(n.material.roughness??0.8,0.82);
+        if('metalness' in n.material)n.material.metalness=Math.min(n.material.metalness??0,0.25);
+      }});
+      const contenedor=new THREE.Group();contenedor.add(modelo);
+      contenedor.position.set(x,(padre?0.18:alturaTerreno(x,z))+yExtra,z);
+      contenedor.rotation.y=rotY;
+      (padre||escena).add(contenedor);
+      if(!padre)propsCC0.push({grupo:contenedor,x,z,distancia});
+      return contenedor;
+    }catch(e){return null;} // respaldo: el mundo primitivo sigue ahí
+  };
+  const trabajos=[];
+  // Hitos industriales fijos: se leen desde lejos y dan identidad al valle
+  const hitos=[
+    [RUTAS.industrial('water-tower'),-96,-118,17,0.4,330],
+    [RUTAS.industrial('windmill'),92,148,13,-0.7,300],
+    [RUTAS.industrial('chimney-medium'),232,-128,15,0,320],
+    [RUTAS.industrial('detail-tank'),214,-112,6.5,0.9,240],
+    [RUTAS.industrial('solar-panel-landscape'),-178,42,2.2,0.5,170],
+    [RUTAS.industrial('solar-panel-landscape'),-172,42,2.2,0.5,170],
+    [RUTAS.industrial('shipping-container-a'),-132,-34,2.6,0.25,190],
+    [RUTAS.industrial('shipping-container-b'),-126,-38,2.6,-0.15,190],
+    [RUTAS.industrial('shipping-container-a'),58,58,2.6,1.1,190],
+    [RUTAS.industrial('shipping-container-b'),206,-46,2.6,0.7,190],
+    [RUTAS.industrial('shipping-container-a'),200,-40,2.6,0.7,190]
+  ];
+  for(const [ruta,x,z,alt,rot,dist] of hitos)
+    trabajos.push(colocar(ruta,x,z,alt,rot,dist));
+  // Vida de plaza en cada pueblo: bancos, mesas, comida y cajas
+  const plaza=[
+    [RUTAS.mueble('bench'),0.85],[RUTAS.mueble('table'),0.78],
+    [RUTAS.mueble('chair'),0.9],[RUTAS.mueble('pottedPlant'),0.8],
+    [RUTAS.mueble('cardboardBoxOpen'),0.55],[RUTAS.comida('carton'),0.42],
+    [RUTAS.comida('bag'),0.5],[RUTAS.comida('can'),0.28],
+    [RUTAS.comida('soda-bottle'),0.34],[RUTAS.comida('bread'),0.24]
+  ];
+  PUEBLOS.forEach((pueblo,pi)=>{
+    plaza.forEach(([ruta,alt],i)=>{
+      const a=(i/plaza.length)*Math.PI*2+pi*0.7;
+      const r=13+(i%3)*4.5;
+      const x=pueblo.x+Math.cos(a)*r,z=pueblo.z+Math.sin(a)*r;
+      if(Math.abs(z)<9)return;
+      trabajos.push(colocar(ruta,x,z,alt,a+Math.PI/2,130));
+    });
+    // Rincón de descanso junto a la plaza
+    trabajos.push(colocar(RUTAS.mueble('loungeSofaLong'),
+      pueblo.x+16,pueblo.z-13,0.85,pi*1.3,140));
+    trabajos.push(colocar(RUTAS.mueble('rugRectangle'),
+      pueblo.x+16,pueblo.z-11.2,0.06,pi*1.3,110));
+    trabajos.push(colocar(RUTAS.mueble('lampSquareFloor'),
+      pueblo.x+18.4,pueblo.z-13.6,1.55,0,130));
+  });
+  // Muebles y comida dentro de los edificios transitables (coords locales)
+  const interiorPorTipo={
+    casa:[[RUTAS.mueble('loungeSofaLong'),-0.3,0.3,0.85,0],
+          [RUTAS.mueble('televisionModern'),-0.3,-0.38,0.62,0],
+          [RUTAS.mueble('rugRectangle'),-0.3,0.05,0.06,0],
+          [RUTAS.mueble('kitchenFridge'),0.38,-0.34,1.8,0],
+          [RUTAS.comida('apple'),0.05,0.18,0.16,0]],
+    bar:[[RUTAS.mueble('table'),-0.28,0.22,0.78,0.4],
+         [RUTAS.mueble('chair'),-0.36,0.22,0.9,1.2],
+         [RUTAS.comida('soda'),-0.28,0.22,0.24,0,0.8],
+         [RUTAS.comida('bottle-oil'),0.12,-0.34,0.34,0,1.05]],
+    supermercado:[[RUTAS.comida('carton'),-0.36,0.3,0.42,0.3],
+                  [RUTAS.comida('can'),0.3,-0.3,0.28,0,1.15],
+                  [RUTAS.comida('can-small'),0.36,-0.3,0.22,0,1.15],
+                  [RUTAS.comida('bread'),0.24,-0.3,0.24,0,1.15],
+                  [RUTAS.comida('bag'),0.38,0.28,0.5,0.8]],
+    hospital:[[RUTAS.mueble('bedSingle'),0.34,0.3,0.72,Math.PI/2],
+              [RUTAS.mueble('desk'),-0.34,0.3,0.78,0],
+              [RUTAS.mueble('computerScreen'),-0.34,0.3,0.46,0,0.8]],
+    comisaria:[[RUTAS.mueble('desk'),0.3,0.3,0.78,Math.PI],
+               [RUTAS.mueble('computerScreen'),0.3,0.3,0.46,Math.PI,0.8],
+               [RUTAS.mueble('bookcaseOpen'),-0.38,0.05,1.9,Math.PI/2]],
+    farmacia:[[RUTAS.mueble('bookcaseOpen'),0.38,0.05,1.9,-Math.PI/2],
+              [RUTAS.comida('carton'),-0.36,0.3,0.42,0.2]]
+  };
+  for(const ed of edificiosTransitables){
+    for(const [ruta,fx,fz,alt,rot,yExtra=0] of (interiorPorTipo[ed.tipo]||[]))
+      trabajos.push(colocar(ruta,fx*ed.ancho,fz*ed.fondo,alt,rot,0,yExtra,ed.grupo));
+  }
+  await Promise.allSettled(trabajos);
+}
 function prepararAcciones(gltf,clon){
   const mixer=new THREE.AnimationMixer(clon);
   const acciones={};
@@ -3476,7 +3576,7 @@ async function cargarPersonajesGLB(){
 }
 async function cargarAssets(){
   const tareas=[sustituirEdificios(),sustituirCoches(),sustituirFarolas(),
-                bosqueGLB(),atrezoUrbano(),cargarPersonajesGLB()];
+                bosqueGLB(),atrezoUrbano(),atrezoCC0(),cargarPersonajesGLB()];
   await Promise.race([
     Promise.allSettled(tareas),
     new Promise(resolver=>setTimeout(resolver,25000))
@@ -8645,6 +8745,9 @@ function actualizarCullingDistancia(tiempo){
   for(const coche of cochesColocados)if(coche.grupo)coche.grupo.visible=cerca(coche.x,coche.z,dCoche);
   for(const farola of farolasColocadas)if(farola.grupo)farola.grupo.visible=cerca(farola.x,farola.z,dFarola);
   for(const botin of botines)if(botin.grupo)botin.grupo.visible=!botin.recogido&&cerca(botin.x,botin.z,140);
+  const factorProp=q==='baja'?0.62:q==='media'?0.82:1;
+  for(const prop of propsCC0)
+    prop.grupo.visible=cerca(prop.x,prop.z,prop.distancia*factorProp);
   const dTrozoPequeno=q==='baja'?150:q==='media'?200:255;
   const dTrozoGrande=q==='baja'?230:q==='media'?290:360;
   for(const trozo of _trozosInstanciados)
