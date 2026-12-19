@@ -872,12 +872,238 @@ conRelieve(MAT.madera,texMadera,2.5,.62);conRelieve(MAT.tronco,texCorteza,3,.8);
 conRelieve(MAT.pino,texPino,2,.45);conRelieve(MAT.roble,texRoble,2,.45);
 conRelieve(MAT.roca,texRoca,3,.75);conRelieve(MAT.metal,texMetalOxido,2.2,.5);
 conRelieve(MAT.blanco,MAT.blanco.map,1.8,.42);conRelieve(MAT.rojo,texPinturaOxida,1.8,.4);
-const colisionadores=[];   // {x,z,r,activo?}
+// Colisiones: círculos {x,z,r} y cajas orientadas {x,z,rotY,hx,hz}.
+// Ambos admiten activo:false (puertas abiertas, cajas rotas) y rango
+// yMin/yMax para no bloquear bajo puentes, autopistas o plataformas.
+const colisionadores=[];
+let _rejillaCol=null,_rejillaColN=-1,_rejillaColSucia=true,_tokenColision=0;
+function _radioEnvolventeColision(c){
+  return c.hx!==undefined?Math.hypot(c.hx,c.hz):c.r;
+}
+function registrarColisionador(c){
+  if(c.hx!==undefined&&c.r===undefined)c.r=_radioEnvolventeColision(c);
+  c._tokenColision=0;c._gridX=c.x;c._gridZ=c.z;c._gridRot=c.rotY||0;
+  colisionadores.push(c);_rejillaColSucia=true;
+  return c;
+}
+function colisionCirculo(x,z,r,op={}){return registrarColisionador({x,z,r,...op});}
+function colisionCaja(x,z,ancho,fondo,rotY=0,op={}){
+  return registrarColisionador({x,z,rotY,hx:ancho/2,hz:fondo/2,...op});
+}
+// Caja definida en coordenadas locales de un grupo rotado (edificio, cueva,
+// avión, puerto...). ancho sigue el eje local X y fondo el eje local Z.
+function colisionCajaLocal(baseX,baseZ,rotY,lx,lz,ancho,fondo,op={}){
+  const cos=Math.cos(rotY),sen=Math.sin(rotY);
+  return colisionCaja(baseX+lx*cos+lz*sen,baseZ-lx*sen+lz*cos,
+    ancho,fondo,rotY+(op.rotExtra||0),op);
+}
+function colisionCirculoLocal(baseX,baseZ,rotY,lx,lz,r,op={}){
+  const cos=Math.cos(rotY),sen=Math.sin(rotY);
+  return colisionCirculo(baseX+lx*cos+lz*sen,baseZ-lx*sen+lz*cos,r,op);
+}
+function quitarColisionador(c){
+  const i=colisionadores.indexOf(c);
+  if(i>=0){colisionadores.splice(i,1);_rejillaColSucia=true;}
+}
+function actualizarColisionador(c,datos){
+  Object.assign(c,datos);
+  if(c.hx!==undefined)c.r=_radioEnvolventeColision(c);
+  // La rejilla guarda referencias y la consulta usa la posición actual;
+  // solo hay que reconstruirla si el objeto se ha ido lejos de su celda.
+  if(Math.hypot(c.x-c._gridX,c.z-c._gridZ)>6
+     ||Math.abs((c.rotY||0)-(c._gridRot||0))>0.65)_rejillaColSucia=true;
+}
+function _construirRejillaCol(){
+  _rejillaCol=new Map();_rejillaColN=colisionadores.length;_rejillaColSucia=false;
+  for(const c of colisionadores){
+    c._gridX=c.x;c._gridZ=c.z;c._gridRot=c.rotY||0;
+    const radio=_radioEnvolventeColision(c)+0.65;
+    const gx0=Math.floor((c.x-radio)/16),gx1=Math.floor((c.x+radio)/16);
+    const gz0=Math.floor((c.z-radio)/16),gz1=Math.floor((c.z+radio)/16);
+    for(let gx=gx0;gx<=gx1;gx++)for(let gz=gz0;gz<=gz1;gz++){
+      const clave=gx+','+gz;
+      let lista=_rejillaCol.get(clave);
+      if(!lista){lista=[];_rejillaCol.set(clave,lista);}
+      lista.push(c);
+    }
+  }
+}
+function _candidatosColision(x,z){
+  if(!_rejillaCol||_rejillaColSucia||_rejillaColN!==colisionadores.length)
+    _construirRejillaCol();
+  const cx=Math.floor(x/16),cz=Math.floor(z/16),salida=[];
+  _tokenColision++;
+  for(let gx=cx-1;gx<=cx+1;gx++)for(let gz=cz-1;gz<=cz+1;gz++){
+    const lista=_rejillaCol.get(gx+','+gz);if(!lista)continue;
+    for(const c of lista){
+      if(c._tokenColision===_tokenColision)continue;
+      c._tokenColision=_tokenColision;salida.push(c);
+    }
+  }
+  return salida;
+}
+function _ignoraColisionador(c,ignorar){
+  if(!ignorar)return false;
+  if(typeof ignorar==='function')return ignorar(c);
+  if(ignorar instanceof Set||Array.isArray(ignorar))return ignorar.includes?.(c)??ignorar.has(c);
+  return c===ignorar;
+}
+function _solapaAlturaColision(c,y,altura){
+  return (c.yMin===undefined||y+altura>c.yMin)
+      &&(c.yMax===undefined||y<c.yMax);
+}
+// Corrección mínima para sacar un círculo (px,pz,radio) de un colisionador.
+function _correccionColision(px,pz,radio,c,dirX=1,dirZ=0){
+  if(c.hx===undefined){
+    const dx=px-c.x,dz=pz-c.z,minimo=c.r+radio,dist2=dx*dx+dz*dz;
+    if(dist2>=minimo*minimo)return null;
+    const dist=Math.sqrt(dist2);
+    if(dist>0.0001)return {x:dx/dist*(minimo-dist),z:dz/dist*(minimo-dist)};
+    const largo=Math.hypot(dirX,dirZ)||1;
+    return {x:dirX/largo*minimo,z:dirZ/largo*minimo};
+  }
+  const dx=px-c.x,dz=pz-c.z,cos=Math.cos(c.rotY||0),sen=Math.sin(c.rotY||0);
+  const lx=dx*cos-dz*sen,lz=dx*sen+dz*cos;
+  const qx=limitar(lx,-c.hx,c.hx),qz=limitar(lz,-c.hz,c.hz);
+  let nlx,nlz,penetracion;
+  if(qx!==lx||qz!==lz){
+    const ex=lx-qx,ez=lz-qz,dist=Math.hypot(ex,ez);
+    if(dist>=radio)return null;
+    if(dist>0.0001){nlx=ex/dist;nlz=ez/dist;penetracion=radio-dist;}
+    else{nlx=1;nlz=0;penetracion=radio;}
+  }else{
+    const haciaX=c.hx-Math.abs(lx),haciaZ=c.hz-Math.abs(lz);
+    if(haciaX<haciaZ){
+      nlx=lx!==0?Math.sign(lx):(dirX*cos-dirZ*sen>=0?1:-1);nlz=0;
+      penetracion=haciaX+radio;
+    }else{
+      nlx=0;nlz=lz!==0?Math.sign(lz):(dirX*sen+dirZ*cos>=0?1:-1);
+      penetracion=haciaZ+radio;
+    }
+  }
+  return {x:(nlx*cos+nlz*sen)*penetracion,
+          z:(-nlx*sen+nlz*cos)*penetracion};
+}
+function distanciaPuntoColisionador(x,z,c){
+  if(c.hx===undefined)return Math.max(0,Math.hypot(x-c.x,z-c.z)-c.r);
+  const dx=x-c.x,dz=z-c.z,cos=Math.cos(c.rotY||0),sen=Math.sin(c.rotY||0);
+  const lx=Math.abs(dx*cos-dz*sen),lz=Math.abs(dx*sen+dz*cos);
+  return Math.hypot(Math.max(lx-c.hx,0),Math.max(lz-c.hz,0));
+}
+function posicionLibre(x,z,radio=0.42,op={}){
+  const y=op.y!==undefined?op.y:alturaSuelo(x,z,op.yRef);
+  const altura=op.altura||1.76;
+  for(const c of _candidatosColision(x,z)){
+    if(c.activo===false||_ignoraColisionador(c,op.ignorar))continue;
+    if(!_solapaAlturaColision(c,y,altura))continue;
+    const alcance=(c.r??_radioEnvolventeColision(c))+radio;
+    if(Math.abs(x-c.x)>alcance||Math.abs(z-c.z)>alcance)continue;
+    if(_correccionColision(x,z,radio,c))return false;
+  }
+  return true;
+}
+function buscarPosicionLibre(x,z,radio=0.42,op={}){
+  if(posicionLibre(x,z,radio,op))return {x,z};
+  for(let radioBusqueda=0.7;radioBusqueda<=9;radioBusqueda+=0.55){
+    const pasos=Math.max(10,Math.ceil(radioBusqueda*7));
+    for(let i=0;i<pasos;i++){
+      const ang=i/pasos*Math.PI*2+(op.fase||0);
+      const nx=x+Math.cos(ang)*radioBusqueda,nz=z+Math.sin(ang)*radioBusqueda;
+      if(Math.abs(nx)>TAM/2-13||Math.abs(nz)>TAM/2-13)continue;
+      if(op.evitarAgua&&alturaTerreno(nx,nz)<-1.1)continue;
+      if(posicionLibre(nx,nz,radio,op))return {x:nx,z:nz};
+    }
+  }
+  return {x,z};
+}
+// Movimiento con subpasos e iteraciones: ni a velocidad de coche ni con un
+// dt grande se tunela una pared, y los solapes de esquina se resuelven.
+function moverConColisiones(entidad,dx,dz,op={}){
+  const inicioX=entidad.x,inicioZ=entidad.z;
+  const distancia=Math.hypot(dx,dz);
+  const pasoMax=op.pasoMax||0.22;
+  const pasos=limitar(Math.ceil(distancia/pasoMax),1,160);
+  const dirX=distancia>0.0001?dx/distancia:1;
+  const dirZ=distancia>0.0001?dz/distancia:0;
+  const radio=op.radio??entidad.radioColision??0.42;
+  const altura=op.altura??entidad.alturaColision??1.76;
+  const y=op.y!==undefined?op.y
+    :(entidad.y!==undefined?entidad.y
+      :(entidad.grupo?.position?entidad.grupo.position.y:alturaSuelo(entidad.x,entidad.z)));
+  const rotY=op.rotY??entidad.rotY??entidad.grupo?.rotation?.y??0;
+  const puntos=op.puntos||[{lx:0,lz:0,r:radio}];
+  const cos=Math.cos(rotY),sen=Math.sin(rotY);
+  let choco=false,correccionMax=0;
+  for(let paso=0;paso<pasos;paso++){
+    entidad.x=limitar(entidad.x+dx/pasos,-TAM/2+12,TAM/2-12);
+    entidad.z=limitar(entidad.z+dz/pasos,-TAM/2+12,TAM/2-12);
+    for(let iteracion=0;iteracion<6;iteracion++){
+      let mayor=0;
+      for(const punto of puntos){
+        const px=entidad.x+punto.lx*cos+punto.lz*sen;
+        const pz=entidad.z-punto.lx*sen+punto.lz*cos;
+        for(const c of _candidatosColision(px,pz)){
+          if(c.activo===false||_ignoraColisionador(c,op.ignorar))continue;
+          if(!_solapaAlturaColision(c,y,altura))continue;
+          const actualX=entidad.x+punto.lx*cos+punto.lz*sen;
+          const actualZ=entidad.z-punto.lx*sen+punto.lz*cos;
+          const alcance=(c.r??_radioEnvolventeColision(c))+punto.r;
+          if(Math.abs(actualX-c.x)>alcance||Math.abs(actualZ-c.z)>alcance)continue;
+          const correccion=_correccionColision(actualX,actualZ,punto.r,c,dirX,dirZ);
+          if(!correccion)continue;
+          entidad.x+=correccion.x;entidad.z+=correccion.z;
+          entidad.x=limitar(entidad.x,-TAM/2+12,TAM/2-12);
+          entidad.z=limitar(entidad.z,-TAM/2+12,TAM/2-12);
+          const magnitud=Math.hypot(correccion.x,correccion.z);
+          mayor=Math.max(mayor,magnitud);correccionMax=Math.max(correccionMax,magnitud);
+          choco=true;
+        }
+      }
+      if(mayor<0.0015)break;
+    }
+  }
+  return {x:entidad.x,z:entidad.z,choco,correccionMax,
+    avance:distancia>0.0001
+      ?((entidad.x-inicioX)*dirX+(entidad.z-inicioZ)*dirZ)/distancia:1};
+}
+function resolverSolapesEntidad(entidad,op={}){
+  return moverConColisiones(entidad,0,0,op);
+}
+// Interpolación de red sin atravesar paredes: se mueve con el mismo
+// resolvedor que el jugador. Si el objetivo ya está al otro lado de una
+// esquina y el camino interpolado queda bloqueado, salta al objetivo libre
+// en vez de cruzar el muro.
+function interpolarConColisiones(entidad,k,op={}){
+  if(entidad.tx===undefined||entidad.tz===undefined)return;
+  const dx=entidad.tx-entidad.x,dz=entidad.tz-entidad.z;
+  const dist=Math.hypot(dx,dz);
+  const radio=op.radio??entidad.radioColision??0.42;
+  const y=op.y??entidad.ty??entidad.grupo?.position?.y;
+  if(dist>18){
+    entidad.x=entidad.tx;entidad.z=entidad.tz;
+    resolverSolapesEntidad(entidad,{...op,radio,y});
+    return;
+  }
+  const mov=moverConColisiones(entidad,dx*k,dz*k,{...op,radio,y,pasoMax:0.18});
+  if(mov.choco&&mov.avance<0.2&&dist>2.6
+     &&posicionLibre(entidad.tx,entidad.tz,radio,{y,altura:op.altura})){
+    entidad.x=entidad.tx;entidad.z=entidad.tz;
+  }
+}
 const cuevas=[];                    // {x,z,rotY,largo,ancho,sueloY,nombre,arma}
 const edificiosTransitables=[];     // casas/edificios grandes a los que entrar
 function aLocalZona(zona,x,z){
   const dx=x-zona.x,dz=z-zona.z,cos=Math.cos(zona.rotY),sen=Math.sin(zona.rotY);
   return {lx:dx*cos-dz*sen,lz:dx*sen+dz*cos};
+}
+// Puente de madera del lago, al oeste del spawn: cubierta transitable y
+// barandillas con altura; por debajo se pasa agachado, sin subir de golpe.
+const PUENTE_LAGO={x:-196,z:96,ancho:2.6,largo:44};
+let _cubiertaPuenteLago=null;
+function cubiertaPuenteLago(){
+  if(_cubiertaPuenteLago===null)
+    _cubiertaPuenteLago=alturaTerreno(PUENTE_LAGO.x,PUENTE_LAGO.z)+0.62;
+  return _cubiertaPuenteLago;
 }
 function alturaSuelo(x,z,yRef){
   if(window.__construccionLista){
@@ -888,7 +1114,19 @@ function alturaSuelo(x,z,yRef){
       if(soporte>base)return soporte;
     }
   }
-  if(x>MUELLE.xMin&&x<MUELLE.xMax&&z>MUELLE.zMin&&z<MUELLE.zMax)return MUELLE.deckY;
+  if(x>MUELLE.xMin&&x<MUELLE.xMax&&z>MUELLE.zMin&&z<MUELLE.zMax){
+    // Solo sube a la cubierta quien ya está a su altura o entra desde tierra;
+    // quien pasa por debajo/junto al muelle no es teletransportado arriba.
+    if(yRef===undefined||yRef>MUELLE.deckY-0.72)return MUELLE.deckY;
+  }
+  if(Math.abs(x-PUENTE_LAGO.x)<PUENTE_LAGO.ancho/2+0.18
+     &&Math.abs(z-PUENTE_LAGO.z)<PUENTE_LAGO.largo/2+0.7){
+    const cubierta=cubiertaPuenteLago();
+    if(yRef===undefined||yRef>cubierta-0.28)return cubierta;
+    // Entrada desde los extremos: el escalón del tablón se sube caminando.
+    if(Math.abs(z-PUENTE_LAGO.z)>PUENTE_LAGO.largo/2-2.8
+       &&yRef>cubierta-1.08)return cubierta;
+  }
   for(const cueva of cuevas){
     const {lx,lz}=aLocalZona(cueva,x,z);
     if(Math.abs(lx)<cueva.ancho/2+0.6&&lz>-2&&lz<cueva.largo+1)return cueva.sueloY;
@@ -1239,11 +1477,30 @@ function edificio(x,z,rotY,tipo){
       tablon.rotation.z=aleatorio(-0.09,0.09);grupo.add(tablon);
     }
   }
-  grupo.position.set(x,alturaTerreno(x,z),z);
+  const baseY=alturaTerreno(x,z);
+  grupo.position.set(x,baseY,z);
   grupo.rotation.y=rotY;
   escena.add(grupo);
-  edificiosColocados.push({grupo,x,z,rotY,tipo,ancho,fondo,alto});
-  colisionadores.push({x,z,r:Math.max(ancho,fondo)*0.52});
+  // Caja orientada con la huella real (antes un círculo dejaba atravesar
+  // esquinas y laterales). El escaparate sobresale casi 1 m por el frontal.
+  const conEscaparate=['supermercado','farmacia','bar'].includes(tipo);
+  const colisionador=colisionCajaLocal(x,z,rotY,0,conEscaparate?0.48:0,
+    ancho+0.14,fondo+(conEscaparate?1.08:0.14),
+    {yMin:baseY-0.4,yMax:baseY+alto+0.15});
+  const colisionadoresExtra=[];
+  if(coloresToldo[tipo])for(const px of[-Math.min(ancho*0.34,4.2),Math.min(ancho*0.34,4.2)])
+    colisionadoresExtra.push(colisionCirculoLocal(x,z,rotY,px,fondo/2+1.95,0.17,
+      {yMin:baseY,yMax:baseY+2.75}));
+  if(tipo==='gasolinera'){
+    for(const px of[-5.6,5.6])for(const pz of[fondo/2+2.2,fondo/2+8.6])
+      colisionadoresExtra.push(colisionCirculoLocal(x,z,rotY,px,pz,0.34,
+        {yMin:baseY,yMax:baseY+4.65}));
+    for(let i=-1;i<=1;i++)
+      colisionadoresExtra.push(colisionCajaLocal(x,z,rotY,i*3.6,fondo/2+5.4,1.02,0.72,
+        {yMin:baseY,yMax:baseY+1.58}));
+  }
+  edificiosColocados.push({grupo,x,z,rotY,tipo,ancho,fondo,alto,baseY,
+    colisionador,colisionadoresExtra});
   return grupo;
 }
 
@@ -1288,8 +1545,11 @@ function coche(x,z,rotY,color){
   g.position.y+=alturaTerreno(x,z);
   g.rotation.y=rotY;
   escena.add(g);
-  cochesColocados.push({grupo:g,x,z,rotY,combustible:aleatorio(8,55),velocidad:0});
-  colisionadores.push({x,z,r:2.3});
+  const baseY=alturaTerreno(x,z);
+  const colisionador=colisionCaja(x,z,4.72,2.02,rotY,
+    {yMin:baseY-0.25,yMax:baseY+1.78});
+  cochesColocados.push({grupo:g,x,z,rotY,combustible:aleatorio(8,55),velocidad:0,
+    colisionador});
   return g;
 }
 
@@ -1307,7 +1567,9 @@ function farola(x,z){
   g.rotation.y=z>0?Math.PI:0;
   escena.add(g);
   farolas.push(bombilla.material);
-  farolasColocadas.push({grupo:g,x,z,rotY:g.rotation.y});
+  const baseY=alturaTerreno(x,z);
+  const colisionador=colisionCirculo(x,z,0.24,{yMin:baseY,yMax:baseY+5.65});
+  farolasColocadas.push({grupo:g,x,z,rotY:g.rotation.y,colisionador});
 }
 
 // ---------- Construcción de pueblos ----------
@@ -1514,9 +1776,11 @@ const lucesPueblo=PUEBLOS.map(p=>{
         new THREE.MeshStandardMaterial({color:[0x2e6b8a,0xb3541e,0x5a6b4a,0x8a8f96][b],roughness:.6,metalness:.35}));
       let bx=p.x+(b%2?14:-14)+aleatorio(-2,2),bz=p.z+(p.z>0?-p.radio*0.72:p.radio*0.72)+aleatorio(-2,2);
       if(!sitioLibre(bx,bz,0.8,true)){bx=p.x+18+b*1.2;bz=p.z+18;}
-      bidon.position.set(bx,alturaTerreno(bx,bz)+0.53,bz);
+      const bh=alturaTerreno(bx,bz);
+      bidon.position.set(bx,bh+0.53,bz);
       if(b===3){bidon.rotation.z=Math.PI/2;bidon.position.y-=0.1;} // uno volcado
       bidon.castShadow=bidon.receiveShadow=true;escena.add(bidon);
+      colisionCirculo(bx,bz,b===3?0.58:0.5,{yMin:bh,yMax:bh+1.08});
     }
   }
 }
@@ -1600,8 +1864,10 @@ const posicionesArboles=[];
       m4.compose(v,q,s);tarjetasCopa.setMatrixAt(nTarjetas++,m4);
     }
     e.set(0,Math.random()*Math.PI*2,0);
-    posicionesArboles.push({x,z,h,escala,esPino,rot:e.y,indice:puestos});
-    if(Math.abs(x)<395&&Math.abs(z)<395)colisionadores.push({x,z,r:0.55});
+    // Tronco + raíces: el radio crece con la escala visual del árbol.
+    const colisionador=colisionCirculo(x,z,0.34+0.3*escala,
+      {yMin:h-0.3,yMax:h+3.1*escala});
+    posicionesArboles.push({x,z,h,escala,esPino,rot:e.y,indice:puestos,colisionador});
     puestos++;
   }
   troncos.count=pinos.count=robles.count=puestos;
@@ -1618,8 +1884,11 @@ const posicionesArboles=[];
     if(dIsla(x,z)>0.97){x*=0.68;z*=0.68;}
     const escala=(!sitioLibre(x,z,1.2)||enPuerto(x,z))?0:aleatorio(0.35,1.7);
     e.set(Math.random()*3,Math.random()*3,Math.random()*3);q.setFromEuler(e);
-    v.set(x,alturaTerreno(x,z)+escala*0.3,z);s.set(escala*aleatorio(.72,1.45),escala*aleatorio(.5,.95),escala*aleatorio(.72,1.35));
+    const h=alturaTerreno(x,z);
+    v.set(x,h+escala*0.3,z);s.set(escala*aleatorio(.72,1.45),escala*aleatorio(.5,.95),escala*aleatorio(.72,1.35));
     m4.compose(v,q,s);rocas.setMatrixAt(i,m4);
+    if(escala>=0.72)colisionCirculo(x,z,escala*0.82,
+      {yMin:h-0.25,yMax:h+escala*1.05});
   }
   escena.add(rocas);
 }
@@ -1749,7 +2018,9 @@ function registrarVegDensa(malla){window.__vegDensa.push({malla,total:malla.coun
     if(!sitioLibre(x,z,1.2)){x=-340;z=-260;}
     e.set(aleatorio(-0.16,0.16),Math.random()*Math.PI*2,aleatorio(-0.16,0.16));q.setFromEuler(e);
     const esc=aleatorio(0.7,1.5);s.set(esc,esc,esc);
-    v.set(x,alturaTerreno(x,z),z);m4.compose(v,q,s);muertos.setMatrixAt(i,m4);
+    const h=alturaTerreno(x,z);
+    v.set(x,h,z);m4.compose(v,q,s);muertos.setMatrixAt(i,m4);
+    colisionCirculo(x,z,0.28+0.16*esc,{yMin:h-0.2,yMax:h+5.6*esc});
   }
   muertos.castShadow=true;registrarVegDensa(muertos);
   const geoTroncoCaido=new THREE.CylinderGeometry(0.26,0.34,6.5,8);
@@ -1760,9 +2031,13 @@ function registrarVegDensa(malla){window.__vegDensa.push({malla,total:malla.coun
     else{const p=PUEBLOS[entero(0,2)];x=p.x+aleatorio(-p.radio,p.radio)*0.9;
          z=p.z+aleatorio(-p.radio,p.radio)*0.9;
          if(!sitioLibre(x,z,2.2)){x=p.x+p.radio*1.25;z=p.z+p.radio*0.4;}}
-    e.set(Math.PI/2,0,Math.random()*Math.PI);q.setFromEuler(e);
+    const giro=Math.random()*Math.PI;
+    e.set(Math.PI/2,0,giro);q.setFromEuler(e);
     const esc=aleatorio(0.7,1.25);s.set(esc,esc,esc);
-    v.set(x,alturaTerreno(x,z)+0.3,z);m4.compose(v,q,s);troncosCaidos.setMatrixAt(i,m4);
+    const h=alturaTerreno(x,z);
+    v.set(x,h+0.3,z);m4.compose(v,q,s);troncosCaidos.setMatrixAt(i,m4);
+    colisionCaja(x,z,6.5*esc,0.72*esc,-giro-Math.PI/2,
+      {yMin:h-0.15,yMax:h+0.72*esc});
   }
   troncosCaidos.castShadow=troncosCaidos.receiveShadow=true;registrarVegDensa(troncosCaidos);
   // Sombras de bosque: manchas oscuras bajo las zonas cerradas (luz filtrada)
@@ -1837,7 +2112,9 @@ function registrarVegDensa(malla){window.__vegDensa.push({malla,total:malla.coun
     e.set(0,Math.random()*Math.PI,0);q.setFromEuler(e);
     const esc=sitioLibre(x,z,0.8,true)?aleatorio(0.7,2.0):0;
     s.set(esc,esc*aleatorio(0.6,1.1),esc);
-    v.set(x,alturaTerreno(x,z)+0.3*esc,z);m4.compose(v,q,s);montones.setMatrixAt(i,m4);
+    const h=alturaTerreno(x,z);
+    v.set(x,h+0.3*esc,z);m4.compose(v,q,s);montones.setMatrixAt(i,m4);
+    if(esc>=1.05)colisionCirculo(x,z,esc*1.02,{yMin:h-0.2,yMax:h+esc*0.95});
   }
   montones.castShadow=montones.receiveShadow=true;escena.add(montones);
   // Postes y farolas caídos cruzando aceras
@@ -1863,10 +2140,13 @@ function registrarVegDensa(malla){window.__vegDensa.push({malla,total:malla.coun
       }
       barricada.add(caja(MAT.madera,0.16,1.9,0.16,-1.5,0.95,0.2));
       barricada.add(caja(MAT.madera,0.16,1.9,0.16,1.5,0.95,-0.2));
-      barricada.position.set(bx,alturaTerreno(bx,bz),bz);
+      const bh=alturaTerreno(bx,bz);
+      barricada.position.set(bx,bh,bz);
       barricada.rotation.y=Math.random()*Math.PI;
       barricada.rotation.z=aleatorio(-0.09,0.09);
       escena.add(barricada);
+      colisionCaja(bx,bz,3.55,0.55,barricada.rotation.y,
+        {yMin:bh-0.15,yMax:bh+1.95});
     }
     const cartelCaido=rotulo(['DESVÍO','PELIGRO','ZONA EVACUADA'][entero(0,2)],'#f2ead8','#8a4a1e');
     cartelCaido.scale.setScalar(0.8);
@@ -1891,12 +2171,15 @@ function registrarVegDensa(malla){window.__vegDensa.push({malla,total:malla.coun
       rueda.rotation.x=Math.PI/2;rueda.position.set(px,0.37,pz);g.add(rueda);
     }
     const volcado=Math.random()<0.55;
-    g.position.set(x,alturaTerreno(x,z)+(volcado?1.55:0.05),z);
+    const baseY=alturaTerreno(x,z);
+    g.position.set(x,baseY+(volcado?1.55:0.05),z);
     g.rotation.y=aleatorio(-0.7,0.7);
     if(volcado)g.rotation.z=Math.PI*aleatorio(0.92,1.05);
     escena.add(g);
-    cochesColocados.push({grupo:g,x,z,rotY:g.rotation.y,combustible:0,velocidad:0,quemado:true,volcado});
-    colisionadores.push({x,z,r:2.4});
+    const colisionador=colisionCaja(x,z,4.72,2.05,g.rotation.y,
+      {yMin:baseY-0.2,yMax:baseY+(volcado?2.15:1.78)});
+    cochesColocados.push({grupo:g,x,z,rotY:g.rotation.y,combustible:0,velocidad:0,
+      quemado:true,volcado,colisionador});
   }
 }
 
@@ -2047,10 +2330,24 @@ const humoAvion=[];
     new THREE.MeshStandardMaterial({color:0xf28a2e,emissive:0xe86a12,emissiveIntensity:1.6,transparent:true,opacity:.9}));
   fuego.position.set(3.4,-1.7,6.4);g.add(fuego);
   humoAvion.fuego=fuego;
-  g.position.set(SPAWN.x-15,alturaTerreno(SPAWN.x-15,SPAWN.z+10)+3.05,SPAWN.z+10);
+  const avionX=SPAWN.x-15,avionZ=SPAWN.z+10,avionY=alturaTerreno(avionX,avionZ);
+  g.position.set(avionX,avionY+3.05,avionZ);
   g.rotation.y=2.15; // perfil lateral desde el spawn, no el morro de frente
   escena.add(g);
-  colisionadores.push({x:SPAWN.x-15,z:SPAWN.z+10,r:8});
+  // Huella por piezas: fuselajes, alas y motores. Antes un círculo r8
+  // bloqueaba aire vacío y dejaba atravesar morro, cola y alas.
+  colisionCajaLocal(avionX,avionZ,2.15,6.8,0,15.4,4.35,
+    {yMin:avionY-0.2,yMax:avionY+5.25});
+  colisionCajaLocal(avionX,avionZ,2.15,-9.6,3.4,11.2,4.35,
+    {yMin:avionY-0.2,yMax:avionY+5.5,rotExtra:0.34});
+  colisionCajaLocal(avionX,avionZ,2.15,2.2,6.45,3.75,10.6,
+    {yMin:avionY-0.15,yMax:avionY+2.15});
+  colisionCajaLocal(avionX,avionZ,2.15,7.44,-11.41,3.75,7.1,
+    {yMin:avionY-0.15,yMax:avionY+1.65,rotExtra:2.55});
+  colisionCirculoLocal(avionX,avionZ,2.15,3.4,6.4,1.25,
+    {yMin:avionY-0.1,yMax:avionY+2.25});
+  colisionCirculoLocal(avionX,avionZ,2.15,9.5,-6.8,1.25,
+    {yMin:avionY-0.1,yMax:avionY+2});
 }
 // ---------- Mar alrededor de la isla y espuma de costa ----------
 {
@@ -2097,9 +2394,11 @@ const humoAvion=[];
     const x=Math.cos(ang)*ISLA.rx*irregular*f,z=Math.sin(ang)*ISLA.rz*irregular*f;
     const esc=aleatorio(0.7,3.4);
     e.set(Math.random()*3,Math.random()*3,Math.random()*3);q.setFromEuler(e);
-    v.set(x,Math.max(alturaTerreno(x,z),ISLA.nivelMar-0.4)+esc*0.25,z);
+    const h=Math.max(alturaTerreno(x,z),ISLA.nivelMar-0.4);
+    v.set(x,h+esc*0.25,z);
     sc.set(esc,esc*aleatorio(0.55,1.15),esc);
     m4.compose(v,q,sc);rocasCosta.setMatrixAt(i,m4);
+    if(esc>=1.05)colisionCirculo(x,z,esc*0.82,{yMin:h-0.3,yMax:h+esc*1.05});
   }
   escena.add(rocasCosta);
 }
@@ -3240,8 +3539,12 @@ function crearZombi(tipo,x,z){
   grupo.position.set(x,alturaSuelo(x,z),z);escena.add(grupo);
   const zombi={id:contadorZombi++,tipo,def,x,z,tx:x,tz:z,trot:0,vida:def.vida,grupo,visual,glb:null,mixer:null,acciones:{},
     estado:'vagando',rumbo:Math.random()*Math.PI*2,objetivoRuido:null,
-    ultimoAtaque:0,fase:Math.random()*10,velocidadActual:0};
-  zombis.push(zombi);return zombi;
+    ultimoAtaque:0,fase:Math.random()*10,velocidadActual:0,
+    radioColision:tipo==='jefe'?0.62:tipo==='tanque'?0.56:tipo==='hinchado'?0.52:0.42,
+    alturaColision:def.altura||1.74};
+  zombis.push(zombi);
+  resolverSolapesEntidad(zombi,{y:grupo.position.y});
+  return zombi;
 }
 for(const pueblo of PUEBLOS){
   const cantidad=10+pueblo.nivel*7;
@@ -3277,11 +3580,14 @@ function crearSuperviviente(x,z,nombre,esHijo=false){
   const grupo=new THREE.Group();grupo.add(visual.grupo);
   grupo.position.set(x,alturaTerreno(x,z),z);escena.add(grupo);
   const s={nombre,x,z,grupo,visual,glb:null,mixer:null,acciones:{},
+    radioColision:esHijo?0.34:0.42,alturaColision:esHijo?1.28:1.74,
     estado:esHijo?'esperando':'libre',orden:esHijo?'seguir':null,vida:100,armaNivel:0,
     liderId:null,esperaX:x,esperaZ:z,esHijo,ultimoDisparo:0,fase:Math.random()*10,
     modelo:['character-female-a','character-male-b','character-female-c','character-male-d',
             'character-female-e','character-male-f'][entero(0,5)]};
-  supervivientes.push(s);return s;
+  supervivientes.push(s);
+  resolverSolapesEntidad(s,{y:grupo.position.y});
+  return s;
 }
 { // Semilla fija: todos los clientes generan supervivientes y botín idénticos
   let semilla=20261218;
@@ -3462,6 +3768,7 @@ function crearInterior(ed){
   const lado={x:Math.cos(ed.rotY),z:-Math.sin(ed.rotY)};
   const cx=ed.x+lado.x*(ed.ancho/2+6.2)+frente.x*1.5;
   const cz=ed.z+lado.z*(ed.ancho/2+6.2)+frente.z*1.5;
+  const baseY=alturaTerreno(cx,cz);
   const g=new THREE.Group();
   const W=9,D=8,H=3.4;
   const matPared=ed.tipo==='hospital'||ed.tipo==='farmacia'?MAT.blanco:MAT.estuco;
@@ -3484,6 +3791,8 @@ function crearInterior(ed){
       e.add(caja(new THREE.MeshStandardMaterial({color:coloresProd[(fila*3+prod)%6],roughness:.8}),
         0.32,0.44,0.32,-1.05+prod*0.42,0.55+fila*0.66,0.3));
     e.position.set(ex,0,ez);e.rotation.y=rot;g.add(e);
+    colisionCajaLocal(cx,cz,ed.rotY,ex,ez,2.78,0.82,
+      {rotExtra:rot,yMin:baseY,yMax:baseY+2.25});
   };
   if(ed.tipo==='hospital'){
     for(let i=0;i<3;i++){ // camas de urgencias
@@ -3491,6 +3800,7 @@ function crearInterior(ed){
       g.add(caja(MAT.metal,1.1,0.5,2.3,bx,0.45,-1.6));
       g.add(caja(new THREE.MeshStandardMaterial({color:0xe8e2d4,roughness:.95}),1.0,0.22,2.2,bx,0.8,-1.6));
       g.add(caja(new THREE.MeshStandardMaterial({color:0x7fb3c8,roughness:.95}),1.0,0.16,1.3,bx,0.92,-1.2));
+      colisionCajaLocal(cx,cz,ed.rotY,bx,-1.6,1.28,2.48,{yMin:baseY,yMax:baseY+1.02});
     }
     estanteria(3.4,1.8,-Math.PI/2);
   }else if(ed.tipo==='bar'){
@@ -3501,28 +3811,29 @@ function crearInterior(ed){
       g.add(caja(MAT.metal,0.12,0.78,0.12,tx,0.39,-0.8));
       g.add(caja(MAT.madera,0.45,0.5,0.45,tx-1.05,0.45,-0.8));
       g.add(caja(MAT.madera,0.45,0.5,0.45,tx+1.05,0.45,-0.8));
+      colisionCajaLocal(cx,cz,ed.rotY,tx,-0.8,2.65,1.25,{yMin:baseY,yMax:baseY+0.92});
     }
     g.add(caja(MAT.madera,6.4,1.05,0.8,0,0.53,-3.1)); // barra
+    colisionCajaLocal(cx,cz,ed.rotY,0,-3.1,6.55,0.95,{yMin:baseY,yMax:baseY+1.12});
     estanteria(-3.6,2.0,Math.PI/2);
   }else{ // supermercado / farmacia: pasillos de estanterías
     estanteria(-2.4,-2.2,0);estanteria(1.2,-2.2,0);
     estanteria(-3.7,0.6,Math.PI/2);estanteria(3.7,0.6,-Math.PI/2);
     g.add(caja(MAT.madera,3.2,0.95,0.8,0.6,0.48,2.6)); // mostrador
+    colisionCajaLocal(cx,cz,ed.rotY,0.6,2.6,3.35,0.95,{yMin:baseY,yMax:baseY+1.02});
   }
   const luz=new THREE.PointLight(0xffd9a0,14,13,1.9);
   luz.position.set(0,2.9,0);g.add(luz);
   lucesInterioresVivas.push({luz,base:14,fase:lucesInterioresVivas.length*2.39,
     x:cx,z:cz,averiada:lucesInterioresVivas.length%3===1});
-  g.position.set(cx,alturaTerreno(cx,cz),cz);
+  g.position.set(cx,baseY,cz);
   g.rotation.y=ed.rotY;
   escena.add(g);
-  // Colisionadores de paredes dejando la entrada libre
+  // Paredes como cajas continuas, dejando la entrada libre.
   const aMundo=(lx,lz)=>({x:cx+lado.x*lx+frente.x*lz,z:cz+lado.z*lx+frente.z*lz});
-  for(let i=-4;i<=4;i++){const w=aMundo(i,-D/2);colisionadores.push({x:w.x,z:w.z,r:0.75});}
-  for(let i=-3;i<=3;i++){
-    const a=aMundo(-W/2,i),b=aMundo(W/2,i);
-    colisionadores.push({x:a.x,z:a.z,r:0.75},{x:b.x,z:b.z,r:0.75});
-  }
+  colisionCajaLocal(cx,cz,ed.rotY,0,-D/2,W+0.2,0.52,{yMin:baseY-0.2,yMax:baseY+H});
+  colisionCajaLocal(cx,cz,ed.rotY,-W/2,0,0.52,D+0.2,{yMin:baseY-0.2,yMax:baseY+H});
+  colisionCajaLocal(cx,cz,ed.rotY,W/2,0,0.52,D+0.2,{yMin:baseY-0.2,yMax:baseY+H});
   // Botín bueno dentro + un infectado guardándolo
   const botinInt={supermercado:[['comida',4],['agua',3],['cartuchos',6]],
     farmacia:[['botiquin',3],['tela',3],['agua',2]],
@@ -3567,12 +3878,12 @@ function registrarInteractuable(tipo,x,z,texto,datos={}){
 function convertirTransitable(ed){
   ed.transitable=true;
   escena.remove(ed.grupo);
-  let idxCol=-1,menorDist=1e9;
-  colisionadores.forEach((c,i)=>{
-    const d=Math.hypot(c.x-ed.x,c.z-ed.z);
-    if(d<menorDist){menorDist=d;idxCol=i;}
-  });
-  if(idxCol>=0&&menorDist<2)colisionadores.splice(idxCol,1);
+  // Quitar exactamente la huella del edificio cerrado y sus postes/
+  // surtidores: antes se borraba el colisionador más cercano, que podía
+  // ser de otro objeto y dejar el círculo original bloqueando el interior.
+  if(ed.colisionador)quitarColisionador(ed.colisionador);
+  for(const c of ed.colisionadoresExtra||[])quitarColisionador(c);
+  ed.colisionador=null;ed.colisionadoresExtra=[];
   const grande=ed.tipo!=='casa';
   const W=ed.ancho,D=ed.fondo,H=grande?4.3:3.4;
   const baseY=alturaTerreno(ed.x,ed.z),sueloY=baseY+0.18;
@@ -3643,10 +3954,8 @@ function convertirTransitable(ed){
     const largo=D*0.7;
     const cz=tab.desde<0?-D/2+largo/2:D/2-largo/2;
     pared(0.26,H-0.25,largo,tab.x,(H-0.25)/2+0.18,cz,matInterior);
-    // Colisionadores del tabique dejando el hueco libre
-    for(let lz=-largo/2+0.5;lz<largo/2;lz+=0.95){
-      const w=aMundo(tab.x,cz+lz);colisionadores.push({x:w.x,z:w.z,r:0.55});
-    }
+    colisionCajaLocal(ed.x,ed.z,ed.rotY,tab.x,cz,0.48,largo+0.1,
+      {yMin:sueloY-0.1,yMax:baseY+H-0.05});
   }
   // Muebles según el tipo de edificio
   const coloresProd=[0xe85a4a,0xf2c14e,0x5aa65a,0x4a7ab5,0xe8e2d4,0xd96a3a];
@@ -3657,7 +3966,8 @@ function convertirTransitable(ed){
       e.add(caja(new THREE.MeshStandardMaterial({color:coloresProd[(fila*3+prod)%6],roughness:.8}),
         0.32,0.44,0.32,-1.05+prod*0.42,0.55+fila*0.66,0.32));
     e.position.set(x,0.18,z);e.rotation.y=rot;g.add(e);
-    const w=aMundo(x,z);colisionadores.push({x:w.x,z:w.z,r:1.05});
+    colisionCajaLocal(ed.x,ed.z,ed.rotY,x,z,2.78,0.86,
+      {rotExtra:rot,yMin:sueloY-0.05,yMax:sueloY+2.2});
   };
   const mesa=(x,z)=>{
     g.add(caja(MAT.madera,1.7,0.1,1.05,x,0.92,z));
@@ -3665,6 +3975,8 @@ function convertirTransitable(ed){
       g.add(caja(MAT.madera,0.1,0.78,0.1,x+dx,0.55,z+dz));
     g.add(caja(MAT.madera,0.46,0.55,0.46,x-1.25,0.45,z));
     g.add(caja(MAT.madera,0.46,0.55,0.46,x+1.25,0.45,z));
+    colisionCajaLocal(ed.x,ed.z,ed.rotY,x,z,3.05,1.28,
+      {yMin:sueloY-0.05,yMax:sueloY+1.02});
   };
   const cama=(x,z,rot=0)=>{
     const c=new THREE.Group();
@@ -3676,7 +3988,8 @@ function convertirTransitable(ed){
     c.position.set(x,0.18,z);c.rotation.y=rot;g.add(c);
     const w=aMundo(x,z);
     registrarInteractuable('cama',w.x,w.z,'Descansar en la cama',{radio:3.2});
-    colisionadores.push({x:w.x,z:w.z,r:0.95});
+    colisionCajaLocal(ed.x,ed.z,ed.rotY,x,z,1.32,2.55,
+      {rotExtra:rot,yMin:sueloY-0.05,yMax:sueloY+1.05});
   };
   const sofa=(x,z,rot=0)=>{
     const sf=new THREE.Group();
@@ -3686,18 +3999,22 @@ function convertirTransitable(ed){
     sf.add(caja(matSofa,0.3,0.75,0.95,-1.12,0.72,0));
     sf.add(caja(matSofa,0.3,0.75,0.95,1.12,0.72,0));
     sf.position.set(x,0.18,z);sf.rotation.y=rot;g.add(sf);
+    colisionCajaLocal(ed.x,ed.z,ed.rotY,x,z,2.55,1.18,
+      {rotExtra:rot,yMin:sueloY-0.05,yMax:sueloY+1.2});
   };
   const armario=(x,z,rot=0)=>{
     const a=new THREE.Group();
     a.add(caja(MAT.madera,1.7,2.25,0.62,0,1.13,0));
     a.add(caja(new THREE.MeshStandardMaterial({color:0x54381f,roughness:.9}),0.05,2.0,0.05,0,1.13,0.34));
     a.position.set(x,0.18,z);a.rotation.y=rot;g.add(a);
-    const w=aMundo(x,z);colisionadores.push({x:w.x,z:w.z,r:0.9});
+    colisionCajaLocal(ed.x,ed.z,ed.rotY,x,z,1.88,0.82,
+      {rotExtra:rot,yMin:sueloY-0.05,yMax:sueloY+2.3});
   };
   const mostrador=(x,z,ancho=3.4)=>{
     g.add(caja(MAT.madera,ancho,1.02,0.85,x,0.69,z));
     g.add(caja(MAT.blanco,ancho+0.15,0.08,0.95,x,1.24,z));
-    const w=aMundo(x,z);colisionadores.push({x:w.x,z:w.z,r:1.15});
+    colisionCajaLocal(ed.x,ed.z,ed.rotY,x,z,ancho+0.18,1.05,
+      {yMin:sueloY-0.05,yMax:sueloY+1.32});
   };
   const luzInterior=new THREE.PointLight(0xffd9a0,grande?20:12,grande?19:13,1.9);
   luzInterior.position.set(0,H-0.5,0);g.add(luzInterior);
@@ -3709,6 +4026,8 @@ function convertirTransitable(ed){
     cama(-W*0.32,-D*0.26);armario(-W*0.36,D*0.3,Math.PI/2);
     g.add(caja(MAT.blanco,2.4,0.95,0.75,W*0.3,0.66,-D/2+0.65));   // cocina
     g.add(caja(MAT.hormigonOscuro,0.85,0.06,0.6,W*0.18,1.16,-D/2+0.65));
+    colisionCajaLocal(ed.x,ed.z,ed.rotY,W*0.3,-D/2+0.65,2.58,0.95,
+      {yMin:sueloY-0.05,yMax:sueloY+1.2});
     estanteria(-W*0.3,D/2-0.75,Math.PI);
   }else if(ed.tipo==='supermercado'){
     estanteria(-W*0.32,-D*0.24,0);estanteria(-W*0.02,-D*0.24,0);estanteria(W*0.28,-D*0.24,0);
@@ -3727,6 +4046,8 @@ function convertirTransitable(ed){
     for(let b=0;b<7;b++)
       g.add(caja(MAT.metal,0.07,2.7,0.07,W*0.3+b*0.42,1.53,-D*0.06));
     g.add(caja(MAT.metal,2.9,0.1,0.1,W*0.3+1.26,2.9,-D*0.06));
+    colisionCajaLocal(ed.x,ed.z,ed.rotY,W*0.3+1.26,-D*0.06,3.05,0.34,
+      {yMin:sueloY-0.05,yMax:sueloY+2.85});
     cama(W*0.42,-D*0.34,Math.PI/2);
   }else if(ed.tipo==='bar'){
     mesa(-W*0.32,-D*0.05);mesa(-W*0.05,D*0.18);mesa(W*0.3,-D*0.12);
@@ -3750,25 +4071,22 @@ function convertirTransitable(ed){
   g.add(pivote);
   g.add(caja(MAT.hormigon,puertaAncho+1.1,0.24,1.6,0,0.12,D/2+0.85)); // escalón
   const centroPuerta=aMundo(0,D/2);
-  const colPuerta={x:centroPuerta.x,z:centroPuerta.z,r:puertaAncho/2,activo:true};
-  colisionadores.push(colPuerta);
+  const colPuerta=colisionCajaLocal(ed.x,ed.z,ed.rotY,0,D/2,
+    puertaAncho-0.04,0.42,{activo:true,yMin:sueloY-0.1,yMax:sueloY+puertaAlto});
   const puerta={pivote,abierta:false,angulo:0,objetivo:0,colisionador:colPuerta,
     x:centroPuerta.x,z:centroPuerta.z,tipoEdificio:ed.tipo};
   puertas.push(puerta);
   const posInteraccion=aMundo(0,D/2+1.1);
   puerta.entrada=registrarInteractuable('puerta',posInteraccion.x,posInteraccion.z,
     'Abrir la puerta',{puerta,radio:3.6});
-  // Colisionadores perimetrales (la puerta tiene el suyo, desactivable)
-  for(let lx=-W/2+0.5;lx<W/2;lx+=0.95){
-    const w=aMundo(lx,-D/2);colisionadores.push({x:w.x,z:w.z,r:0.6});
-    if(Math.abs(lx)>puertaAncho/2+0.25){
-      const wf=aMundo(lx,D/2);colisionadores.push({x:wf.x,z:wf.z,r:0.6});
-    }
-  }
-  for(let lz=-D/2+0.5;lz<D/2;lz+=0.95){
-    const a=aMundo(-W/2,lz),b=aMundo(W/2,lz);
-    colisionadores.push({x:a.x,z:a.z,r:0.6},{x:b.x,z:b.z,r:0.6});
-  }
+  // Perímetro como cajas continuas; la puerta tiene la suya, desactivable
+  // al abrirla para que el hueco quede realmente transitable.
+  const opPared={yMin:baseY-0.25,yMax:baseY+H+0.05};
+  colisionCajaLocal(ed.x,ed.z,ed.rotY,0,-D/2,W+0.2,0.55,opPared);
+  colisionCajaLocal(ed.x,ed.z,ed.rotY,-W/2,0,0.55,D+0.2,opPared);
+  colisionCajaLocal(ed.x,ed.z,ed.rotY,W/2,0,0.55,D+0.2,opPared);
+  colisionCajaLocal(ed.x,ed.z,ed.rotY,-(puertaAncho/2+seg/2),D/2,seg+0.1,0.55,opPared);
+  colisionCajaLocal(ed.x,ed.z,ed.rotY,puertaAncho/2+seg/2,D/2,seg+0.1,0.55,opPared);
   g.position.set(ed.x,baseY,ed.z);g.rotation.y=ed.rotY;
   escena.add(g);
   const registro={x:ed.x,z:ed.z,rotY:ed.rotY,ancho:W,fondo:D,sueloY,grupo:g,
@@ -3819,8 +4137,9 @@ function crearFuente(x,z){
   g.add(caja(MAT.hormigon,0.5,1.9,0.5,0,0.95,0));
   const copa=new THREE.Mesh(new THREE.CylinderGeometry(0.95,0.55,0.4,14,1,true),MAT.hormigon);
   copa.position.y=2.0;g.add(copa);
-  g.position.set(x,alturaTerreno(x,z),z);escena.add(g);
-  colisionadores.push({x,z,r:2.6});
+  const baseY=alturaTerreno(x,z);
+  g.position.set(x,baseY,z);escena.add(g);
+  colisionCirculo(x,z,2.58,{yMin:baseY-0.2,yMax:baseY+2.25});
   registrarInteractuable('fuente',x,z,'Beber y rellenar agua en la fuente',{radio:4.4});
 }
 for(const pueblo of PUEBLOS)crearFuente(pueblo.x+7,pueblo.z+6);
@@ -3833,8 +4152,9 @@ function crearPozo(x,z){
   g.add(caja(MAT.madera,0.14,2.3,0.14,0.95,1.15,0));
   const techoP=tejadoDosAguas(2.5,2.5,0.9,MAT.tejado);techoP.position.y=2.3;g.add(techoP);
   g.add(caja(MAT.metal,0.5,0.42,0.5,0.75,0.25,0.75)); // cubo
-  g.position.set(x,alturaTerreno(x,z),z);escena.add(g);
-  colisionadores.push({x,z,r:1.35});
+  const baseY=alturaTerreno(x,z);
+  g.position.set(x,baseY,z);escena.add(g);
+  colisionCirculo(x,z,1.28,{yMin:baseY-0.2,yMax:baseY+2.35});
   registrarInteractuable('pozo',x,z,'Beber y rellenar agua en el pozo',{radio:3.6});
 }
 crearPozo(-118,-118);crearPozo(118,152);crearPozo(232,-148);
@@ -3860,11 +4180,14 @@ function crearCajaRompible(x,z,esBarril=false){
     cruz1.rotation.z=0.72;g.add(cruz1);
     const cruz2=cruz1.clone();cruz2.rotation.z=-0.72;g.add(cruz2);
   }
-  g.position.set(x,alturaSuelo(x,z),z);g.rotation.y=Math.random()*Math.PI;
+  const baseY=alturaSuelo(x,z),rotY=Math.random()*Math.PI;
+  g.position.set(x,baseY,z);g.rotation.y=rotY;
   escena.add(g);
-  colisionadores.push({x,z,r:0.75});
+  const colisionador=esBarril
+    ?colisionCirculo(x,z,0.54,{yMin:baseY-0.1,yMax:baseY+1.12})
+    :colisionCaja(x,z,1.08,1.08,rotY,{yMin:baseY-0.1,yMax:baseY+1.0});
   registrarInteractuable(esBarril?'barril':'caja',x,z,
-    esBarril?'Romper el barril':'Romper la caja',{grupo:g,radio:3.2});
+    esBarril?'Romper el barril':'Romper la caja',{grupo:g,colisionador,radio:3.2});
 }
 for(const pueblo of PUEBLOS){
   for(let i=0;i<11;i++){
@@ -3888,7 +4211,7 @@ for(const ed of edificiosTransitables){
   const matHierro=new THREE.MeshStandardMaterial({color:0x2c2f33,roughness:.55,metalness:.6});
   // Cementerio junto a San Roque: lápidas, verja, mausoleo y botín
   {
-    const cx=86,cz=128,g=new THREE.Group();
+    const cx=86,cz=128,g=new THREE.Group(),baseY=alturaTerreno(cx,cz);
     const suelo=new THREE.Mesh(new THREE.CircleGeometry(17,30),
       new THREE.MeshStandardMaterial({color:0x6b7a58,roughness:1}));
     suelo.rotation.x=-Math.PI/2;suelo.position.y=0.06;suelo.receiveShadow=true;g.add(suelo);
@@ -3897,6 +4220,13 @@ for(const ed of edificiosTransitables){
       if(Math.abs(Math.sin(a))<0.14&&Math.cos(a)>0)continue; // puerta al este
       const poste=caja(matHierro,0.09,1.5,0.09,Math.cos(a)*16,0.75,Math.sin(a)*16);
       g.add(poste);
+    }
+    // Verja como segmentos continuos, con la puerta del este libre.
+    for(let i=0;i<34;i++){
+      const a=(i+0.5)/34*Math.PI*2;
+      if(Math.abs(Math.sin(a))<0.16&&Math.cos(a)>0)continue;
+      colisionCaja(cx+Math.cos(a)*16,cz+Math.sin(a)*16,3.05,0.34,-a-Math.PI/2,
+        {yMin:baseY-0.15,yMax:baseY+1.55});
     }
     for(let fila=0;fila<4;fila++)for(let col=0;col<6;col++){
       if(fila===1&&col===3)continue;
@@ -3910,6 +4240,7 @@ for(const ed of edificiosTransitables){
         new THREE.MeshStandardMaterial({color:0x5f5138,roughness:1}));
       monton.scale.set(1,0.28,1.7);monton.position.set(lx,0.08,lz+1.5);
       monton.receiveShadow=true;g.add(monton);
+      colisionCaja(cx+lx,cz+lz,1.12,0.42,0,{yMin:baseY,yMax:baseY+1.72});
     }
     // Mausoleo abierto con botín dentro
     g.add(caja(matPiedra,5.4,3.1,0.4,-11.5,1.55,-11));
@@ -3917,9 +4248,14 @@ for(const ed of edificiosTransitables){
     g.add(caja(matPiedra,0.4,3.1,4.6,-9,1.55,-8.8));
     const techoM=caja(MAT.tejado,6.2,0.35,5.6,-11.5,3.35,-8.8);techoM.rotation.z=0.06;g.add(techoM);
     for(const px of[-13.6,-9.4])g.add(caja(matPiedra,0.42,3.1,0.42,px,1.55,-6.6));
+    colisionCaja(cx-11.5,cz-11,5.65,0.62,0,{yMin:baseY-0.15,yMax:baseY+3.2});
+    colisionCaja(cx-14,cz-8.8,0.62,4.85,0,{yMin:baseY-0.15,yMax:baseY+3.2});
+    colisionCaja(cx-9,cz-8.8,0.62,4.85,0,{yMin:baseY-0.15,yMax:baseY+3.2});
+    for(const px of[-13.6,-9.4])
+      colisionCirculo(cx+px,cz-6.6,0.36,{yMin:baseY-0.15,yMax:baseY+3.2});
     const r=rotulo('CEMENTERIO','#e8e2d4','#2e3a2e');r.scale.setScalar(0.85);
     r.position.set(16.4,3.0,0);r.scale.setScalar(0.62);r.rotation.y=-Math.PI/2;g.add(r);
-    g.position.set(cx,alturaTerreno(cx,cz),cz);escena.add(g);
+    g.position.set(cx,baseY,cz);escena.add(g);
     crearBotin(cx-11.5,cz-9.5,'botiquin',3);crearBotin(cx-10.2,cz-8,'balasRifle',8);
     crearZombi('tendero',cx-6,cz+3);crearZombi('normal',cx+5,cz-6);
   }
@@ -3957,8 +4293,14 @@ for(const ed of edificiosTransitables){
     pozo.position.set(11,0.52,6);pozo.castShadow=true;g.add(pozo);
     g.add(caja(MAT.madera,0.14,2.3,0.14,10.1,1.15,6));g.add(caja(MAT.madera,0.14,2.3,0.14,11.9,1.15,6));
     const techoPozo=tejadoDosAguas(2.5,2.5,0.9,MAT.tejado);techoPozo.position.set(11,2.3,6);g.add(techoPozo);
-    g.position.set(cx,alturaTerreno(cx,cz),cz);g.rotation.y=0.35;escena.add(g);
-    colisionadores.push({x:cx,z:cz-6,r:6.4},{x:cx+8.6,z:cz-8,r:2.5});
+    const baseY=alturaTerreno(cx,cz);
+    g.position.set(cx,baseY,cz);g.rotation.y=0.35;escena.add(g);
+    // Granero y silo en coordenadas locales del grupo rotado.
+    colisionCajaLocal(cx,cz,0.35,0,-6,11.25,8.25,{yMin:baseY-0.25,yMax:baseY+5.35});
+    colisionCirculoLocal(cx,cz,0.35,8.6,-8,2.32,{yMin:baseY-0.2,yMax:baseY+9.7});
+    colisionCajaLocal(cx,cz,0.35,0,21,34.2,0.36,{yMin:baseY-0.1,yMax:baseY+1.08});
+    colisionCajaLocal(cx,cz,0.35,0,-13,34.2,0.36,{yMin:baseY-0.1,yMax:baseY+1.08});
+    colisionCirculoLocal(cx,cz,0.35,11,6,1.28,{yMin:baseY-0.15,yMax:baseY+2.35});
     crearBotin(cx+2,cz-2,'comida',5);crearBotin(cx-3,cz+8,'semillas',6);
     crearBotin(cx+11,cz+8.5,'agua',4);crearBotin(cx-8,cz-1,'combustible',2);
     crearZombi('obrero' in TIPOS_ZOMBI?'normal':'normal',cx-6,cz+6);
@@ -3985,6 +4327,12 @@ for(const ed of edificiosTransitables){
     const r=rotulo('PUENTE DEL LAGO','#f2ead8','#33503a');r.scale.setScalar(0.7);
     r.position.set(0,2.9,23);g.add(r);
     g.position.set(-196,alturaTerreno(-196,96)+0.32,96);escena.add(g);
+    // Barandillas a altura de cubierta: no se cae por el lateral y por
+    // debajo se pasa agachado sin chocar con un muro invisible.
+    const cubierta=cubiertaPuenteLago();
+    for(const lado of[-1.25,1.25])
+      colisionCaja(-196+lado,96,0.36,44.2,0,
+        {yMin:cubierta+0.72,yMax:cubierta+1.5});
     crearBotin(-196,96+24.5,'cartuchos',8);crearBotin(-193.6,96-24,'municion',16);
   }
   // Túnel de servicio en la montaña este: boca oscura con botín militar
@@ -3995,10 +4343,14 @@ for(const ed of edificiosTransitables){
     boca.position.set(0,0.2,0);g.add(boca);
     const arco=new THREE.Mesh(new THREE.TorusGeometry(4.7,0.55,9,20,Math.PI),matPiedra);
     arco.position.set(0,0.2,0.25);arco.castShadow=true;g.add(arco);
+    const rocasTunel=[];
     for(let i=0;i<9;i++){
-      const roca=new THREE.Mesh(new THREE.DodecahedronGeometry(aleatorio(0.9,2.1),0),MAT.roca);
+      const radioRoca=aleatorio(0.9,2.1);
+      const roca=new THREE.Mesh(new THREE.DodecahedronGeometry(radioRoca,0),MAT.roca);
       roca.position.set(aleatorio(-8,8),aleatorio(0.4,4.6),aleatorio(-1.5,1.2));
       roca.castShadow=roca.receiveShadow=true;g.add(roca);
+      rocasTunel.push({lx:roca.position.x,lz:roca.position.z,
+        y:roca.position.y,radio:radioRoca});
     }
     const r=rotulo('TÚNEL · PELIGRO','#ffd98a','#3a2a1c');r.scale.setScalar(0.8);
     r.position.set(0,6.1,0.6);g.add(r);
@@ -4008,7 +4360,13 @@ for(const ed of edificiosTransitables){
         new THREE.MeshStandardMaterial({color:0xffe2ae,emissive:0xffb84d,emissiveIntensity:.3}));
       farol.position.set(lado,2.8,1.6);g.add(farol);farolas.push(farol.material);
     }
-    g.position.set(cx,alturaTerreno(cx,cz),cz);g.rotation.y=-Math.PI/2.35;escena.add(g);
+    const baseY=alturaTerreno(cx,cz),rotTunel=-Math.PI/2.35;
+    g.position.set(cx,baseY,cz);g.rotation.y=rotTunel;escena.add(g);
+    // La boca es decorativa: no se atraviesa el círculo negro ni el arco.
+    colisionCajaLocal(cx,cz,rotTunel,0,0,9.4,1.0,{yMin:baseY-0.2,yMax:baseY+5.0});
+    for(const roca of rocasTunel)
+      colisionCirculoLocal(cx,cz,rotTunel,roca.lx,roca.lz,roca.radio*0.82,
+        {yMin:baseY-0.2,yMax:baseY+roca.y+roca.radio});
     crearBotin(cx-6,cz+4,'balasRifle',12);crearBotin(cx-4.5,cz-3,'botiquin',3);
     crearBotin(cx-8,cz+0.5,'combustible',3);
     crearZombi('tanque',cx-13,cz+7);
@@ -4053,17 +4411,17 @@ function crearCueva(nombre,entradaX,entradaZ,rotY,armaEspecial){
       paredCueva.rotation.y=aleatorio(-0.09,0.09);
       paredCueva.rotation.z=signo*aleatorio(0.02,0.1);
       g.add(paredCueva);
-      const w=aMundo(signo*(anchoAqui-0.9),lz);
-      colisionadores.push({x:w.x,z:w.z,r:1.15});
+      // Segmento continuo de pared: antes quedaban huecos entre círculos.
+      colisionCajaLocal(entradaX,entradaZ,rotY,signo*anchoAqui,lz,2.75,4.05,
+        {yMin:sueloY-0.4,yMax:sueloY+6.2});
     }
     const techoCueva=caja(matRocaOscura,(lz>largo-10?17:ancho+3.4),1.1,4.1,0,5.9,lz);
     techoCueva.rotation.z=aleatorio(-0.03,0.03);g.add(techoCueva);
   }
   // Pared del fondo
   g.add(caja(matRocaOscura,17,11,2.6,0,1.2,largo+2.6));
-  for(let lx=-7;lx<=7;lx+=1.8){
-    const w=aMundo(lx,largo+1.2);colisionadores.push({x:w.x,z:w.z,r:1.1});
-  }
+  colisionCajaLocal(entradaX,entradaZ,rotY,0,largo+2.6,17.4,2.85,
+    {yMin:sueloY-0.4,yMax:sueloY+6.8});
   // Boca de la cueva: arco de piedra, rocas y cartel de aviso
   const arco=new THREE.Mesh(new THREE.TorusGeometry(4.4,0.85,9,20,Math.PI),matRocaClara);
   arco.position.set(0,0.1,-0.4);arco.castShadow=true;g.add(arco);
@@ -4071,10 +4429,13 @@ function crearCueva(nombre,entradaX,entradaZ,rotY,armaEspecial){
     new THREE.MeshBasicMaterial({color:0x030405}));
   oscuridadBoca.position.set(0,0.1,0.9);oscuridadBoca.rotation.y=Math.PI;g.add(oscuridadBoca);
   for(let i=0;i<13;i++){
-    const roca=new THREE.Mesh(new THREE.DodecahedronGeometry(aleatorio(0.8,2.2),0),MAT.roca);
+    const radioRoca=aleatorio(0.8,2.2);
+    const roca=new THREE.Mesh(new THREE.DodecahedronGeometry(radioRoca,0),MAT.roca);
     const signo=i%2?1:-1;
     roca.position.set(signo*aleatorio(4.6,7.6),aleatorio(0.3,4.4),aleatorio(-1.6,0.8));
     roca.castShadow=roca.receiveShadow=true;g.add(roca);
+    colisionCirculoLocal(entradaX,entradaZ,rotY,roca.position.x,roca.position.z,
+      radioRoca*0.82,{yMin:sueloY-0.4,yMax:sueloY+roca.position.y+radioRoca});
   }
   const cartel=rotulo(nombre,'#ffd98a','#241a12');cartel.scale.setScalar(0.92);
   cartel.position.set(0,5.6,-1.1);cartel.rotation.y=Math.PI;g.add(cartel);
@@ -4103,6 +4464,8 @@ function crearCueva(nombre,entradaX,entradaZ,rotY,armaEspecial){
         matRocaOscura);
       const sx=(Math.random()<0.5?-1:1)*aleatorio(2.9,4.1);
       estalagmita.position.set(sx,0.55,lz);estalagmita.castShadow=true;g.add(estalagmita);
+      colisionCirculoLocal(entradaX,entradaZ,rotY,sx,lz,0.42,
+        {yMin:sueloY-0.1,yMax:sueloY+1.45});
     }
   }
   const matCristal=new THREE.MeshStandardMaterial({color:0x7fe8d8,emissive:0x2a9a8a,
@@ -4131,6 +4494,8 @@ function crearCueva(nombre,entradaX,entradaZ,rotY,armaEspecial){
   }
   // Pedestal del arma especial al fondo, con anillo brillante
   const pedestal=caja(matRocaClara,2.4,1.05,2.4,0,0.52,largo-3.4);g.add(pedestal);
+  colisionCajaLocal(entradaX,entradaZ,rotY,0,largo-3.4,2.62,2.62,
+    {yMin:sueloY-0.1,yMax:sueloY+1.12});
   const anillo=new THREE.Mesh(new THREE.TorusGeometry(1.85,0.09,8,30),
     new THREE.MeshStandardMaterial({color:0xffd98a,emissive:0xc9a23a,emissiveIntensity:1.6}));
   anillo.rotation.x=Math.PI/2;anillo.position.set(0,0.16,largo-3.4);g.add(anillo);
@@ -4207,7 +4572,8 @@ function actualizarMisiones(){
 let asentamiento=null;
 function crearAsentamiento(x,z){
   const grupo=new THREE.Group();
-  grupo.position.set(x,alturaTerreno(x,z),z);
+  const baseY=alturaTerreno(x,z);
+  grupo.position.set(x,baseY,z);
   // Hoguera con luz y brasas
   for(let i=0;i<8;i++){
     const piedra=new THREE.Mesh(new THREE.DodecahedronGeometry(0.24,0),MAT.roca);
@@ -4239,8 +4605,12 @@ function crearAsentamiento(x,z){
   torreta.add(cabezaTorreta);torreta.position.set(3.4,0,-3.2);torreta.visible=false;
   grupo.add(torreta);
   escena.add(grupo);
-  asentamiento={x,z,grupo,llama,luzFuego,nivel:1,muros:0,huertos:[],almacen:0,ultimaProduccion:0,
-    hogueraEncendida:true,torreta,cabezaTorreta,ultimoDisparoTorreta:0};
+  const colHoguera=colisionCirculo(x,z,1.02,{yMin:baseY-0.15,yMax:baseY+1.05});
+  const colTorreta=colisionCirculo(x+3.4,z-3.2,0.42,
+    {activo:false,yMin:baseY-0.1,yMax:baseY+2.9});
+  asentamiento={x,z,baseY,grupo,llama,luzFuego,nivel:1,muros:0,huertos:[],almacen:0,ultimaProduccion:0,
+    hogueraEncendida:true,torreta,cabezaTorreta,ultimoDisparoTorreta:0,
+    colHoguera,colTorreta};
   registrarInteractuable('hoguera',x,z,'Apagar la hoguera del asentamiento',
     {asentamientoRef:true,encendida:true,radio:3.8});
   registrarInteractuable('cocina',x+2.3,z+1.5,'Cocinar en el fogón del asentamiento 🍳',{radio:3.6});
@@ -4257,7 +4627,9 @@ function construirMuros(){
       x-asentamiento.x,1.15+asentamiento.muros*0.17,z-asentamiento.z);
     muro.rotation.y=-a+Math.PI/2;
     asentamiento.grupo.add(muro);
-    colisionadores.push({x,z,r:1.6});
+    colisionCaja(x,z,4.55,0.52,-a+Math.PI/2,
+      {yMin:asentamiento.baseY-0.2,
+       yMax:asentamiento.baseY+2.45+asentamiento.muros*0.35});
   }
 }
 function construirHuerto(){
@@ -4275,6 +4647,8 @@ function construirHuerto(){
     planta.castShadow=true;grupo.add(planta);cultivos.push(planta);
   }
   asentamiento.grupo.add(grupo);
+  colisionCaja(x,z,3.82,2.82,0,
+    {yMin:asentamiento.baseY-0.1,yMax:asentamiento.baseY+0.72});
   asentamiento.huertos.push({x,z,grupo,cultivos,crecimiento:0.25});
 }
 // ============================================================
@@ -4437,6 +4811,30 @@ async function sustituirEdificios(){
       escena.add(contenedor);
       escena.remove(edificio.grupo);
       edificio.grupo=contenedor; // culling por distancia sobre el GLB
+      // La hitbox sigue la huella real del GLB (antes el modelo sobresalía
+      // del círculo primitivo y se podía atravesar por los laterales).
+      const cajaGLB=new THREE.Box3().setFromObject(modelo);
+      const anchoGLB=cajaGLB.max.x-cajaGLB.min.x;
+      const conEscaparate=['supermercado','farmacia','bar'].includes(edificio.tipo);
+      const centroLocalZ=(cajaGLB.max.z+cajaGLB.min.z)/2+(conEscaparate?0.48:0);
+      const cosE=Math.cos(edificio.rotY),senE=Math.sin(edificio.rotY);
+      if(edificio.colisionador){
+        actualizarColisionador(edificio.colisionador,{
+          x:edificio.x+centroLocalZ*senE,z:edificio.z+centroLocalZ*cosE,
+          rotY:edificio.rotY,hx:(anchoGLB+0.16)/2,
+          hz:((cajaGLB.max.z-cajaGLB.min.z)+(conEscaparate?1.1:0.16))/2,
+          yMin:edificio.baseY-0.4,yMax:edificio.baseY+cajaGLB.max.y+0.1});
+        _rejillaColSucia=true;
+      }
+      for(const c of edificio.colisionadoresExtra||[])quitarColisionador(c);
+      edificio.colisionadoresExtra=[];
+      for(const px of[-Math.min(anchoGLB*0.3,3.9),Math.min(anchoGLB*0.3,3.9)]){
+        edificio.colisionadoresExtra.push(
+          colisionCirculoLocal(edificio.x,edificio.z,edificio.rotY,px,cajaGLB.max.z+1.85,0.17,
+            {yMin:edificio.baseY,yMax:edificio.baseY+2.7}),
+          colisionCajaLocal(edificio.x,edificio.z,edificio.rotY,px,cajaGLB.max.z+0.8,1.78,0.78,
+            {yMin:edificio.baseY,yMax:edificio.baseY+1.05}));
+      }
     }catch(e){/* se queda la primitiva de respaldo */}
   }
 }
@@ -4451,12 +4849,22 @@ async function sustituirCoches(){
       const modelo=clonarModelo(gltf);
       escalarAHuella(modelo,4.9);
       const contenedor=new THREE.Group();contenedor.add(modelo);
-      contenedor.position.set(cocheColocado.x,alturaTerreno(cocheColocado.x,cocheColocado.z),cocheColocado.z);
+      const baseY=alturaTerreno(cocheColocado.x,cocheColocado.z);
+      contenedor.position.set(cocheColocado.x,baseY,cocheColocado.z);
       contenedor.rotation.y=cocheColocado.rotY+Math.PI/2;
       escena.add(contenedor);
       escena.remove(cocheColocado.grupo);
       cocheColocado.grupoGLB=contenedor;   // para poder conducirlo
       cocheColocado.grupo=contenedor;      // culling por distancia sobre el GLB
+      const cajaCoche=new THREE.Box3().setFromObject(modelo);
+      if(cocheColocado.colisionador){
+        actualizarColisionador(cocheColocado.colisionador,{
+          x:cocheColocado.x,z:cocheColocado.z,rotY:cocheColocado.rotY,
+          hx:((cajaCoche.max.z-cajaCoche.min.z)+0.18)/2,
+          hz:((cajaCoche.max.x-cajaCoche.min.x)+0.18)/2,
+          yMin:baseY-0.25,yMax:baseY+cajaCoche.max.y+0.08});
+        _rejillaColSucia=true;
+      }
     }catch(e){/* respaldo primitivo */}
   }
 }
@@ -4528,63 +4936,87 @@ async function bosqueGLB(){
       cargarModelo(RUTAS.naturaleza('plant_bushDetailed')),
       cargarModelo(RUTAS.naturaleza('grass_large'))
     ]);
-    const colocar=(gltf,x,z,altura)=>{
+    // Posiciones con RNG local: iguales en anfitrión e invitados aunque
+    // los GLB carguen en distinto orden, para que la hitbox coincida.
+    const rnd=_rngLocal(20261222);
+    const alea=(min,max)=>min+rnd()*(max-min);
+    const colocar=(gltf,x,z,altura,radioColision=0)=>{
+      if(!sitioLibre(x,z,1.1,true))return;
       const modelo=clonarModelo(gltf);escalarAAltura(modelo,altura);
       const contenedor=new THREE.Group();contenedor.add(modelo);
-      contenedor.position.set(x,alturaTerreno(x,z),z);
-      contenedor.rotation.y=Math.random()*Math.PI*2;
+      const baseY=alturaTerreno(x,z);
+      contenedor.position.set(x,baseY,z);
+      contenedor.rotation.y=rnd()*Math.PI*2;
       escena.add(contenedor);
       propsCC0.push({grupo:contenedor,x,z,distancia:165});
+      if(radioColision>0)colisionCirculo(x,z,radioColision,
+        {yMin:baseY-0.2,yMax:baseY+altura});
     };
     for(const pueblo of PUEBLOS){
       for(let i=0;i<5;i++){
-        const a=Math.random()*Math.PI*2,r=aleatorio(pueblo.radio*0.5,pueblo.radio*1.15);
-        colocar(palmera,pueblo.x+Math.cos(a)*r,pueblo.z+Math.sin(a)*r,aleatorio(6,8.6));
+        const a=rnd()*Math.PI*2,r=alea(pueblo.radio*0.5,pueblo.radio*1.15);
+        colocar(palmera,pueblo.x+Math.cos(a)*r,pueblo.z+Math.sin(a)*r,alea(6,8.6),0.46);
       }
       for(let i=0;i<20;i++){
-        const a=Math.random()*Math.PI*2,r=aleatorio(8,pueblo.radio*1.2);
-        colocar(Math.random()<0.5?arbusto:hierba,pueblo.x+Math.cos(a)*r,pueblo.z+Math.sin(a)*r,aleatorio(0.8,1.5));
+        const a=rnd()*Math.PI*2,r=alea(8,pueblo.radio*1.2);
+        const esArbusto=rnd()<0.5;
+        colocar(esArbusto?arbusto:hierba,pueblo.x+Math.cos(a)*r,
+          pueblo.z+Math.sin(a)*r,alea(0.8,1.5),esArbusto?0.58:0);
       }
     }
     for(let x=-290;x<=290;x+=26){
-      colocar(palmera,x+aleatorio(-5,5),aleatorio(11,17)*(Math.random()<0.5?1:-1),aleatorio(6,8.4));
+      colocar(palmera,x+alea(-5,5),alea(11,17)*(rnd()<0.5?1:-1),alea(6,8.4),0.46);
     }
   }catch(e){/* sin decoración extra */}
 }
 async function atrezoUrbano(){
-  // Contenedores, barreras, conos, sombrillas y toldos: detalle de pueblo vivo
+  // Contenedores, barreras, conos, sombrillas y toldos: detalle de pueblo
+  // vivo. Posiciones precalculadas con RNG local para que anfitrión e
+  // invitados vean (y choquen con) exactamente lo mismo.
   const piezas=[
-    {ruta:RUTAS.carretera('dumpster'),altura:1.5,n:10},
-    {ruta:RUTAS.carretera('construction-barrier'),altura:1.1,n:14},
-    {ruta:RUTAS.carretera('construction-cone'),altura:0.75,n:18},
-    {ruta:'assets/kenney/city-kit-commercial/detail-parasol-a.glb',altura:3.1,n:12},
-    {ruta:RUTAS.supervivencia('barrel'),altura:1.05,n:14},
-    {ruta:RUTAS.supervivencia('box-large'),altura:0.9,n:14},
-    {ruta:RUTAS.carretera('road-sign-stop'),altura:2.6,n:10},
-    {ruta:RUTAS.carretera('traffic-light'),altura:4.6,n:8},
-    {ruta:RUTAS.carretera('electricity-pole'),altura:7.5,n:10},
-    {ruta:RUTAS.supervivencia('fence-fortified'),altura:1.7,n:16},
-    {ruta:RUTAS.supervivencia('fence'),altura:1.2,n:16},
-    {ruta:RUTAS.supervivencia('tent'),altura:1.9,n:7},
-    {ruta:RUTAS.supervivencia('workbench'),altura:1.1,n:6},
-    {ruta:RUTAS.supervivencia('chest'),altura:0.8,n:8}
+    {ruta:RUTAS.carretera('dumpster'),altura:1.5,n:10,caja:[2.25,1.3]},
+    {ruta:RUTAS.carretera('construction-barrier'),altura:1.1,n:14,caja:[2.05,0.55]},
+    {ruta:RUTAS.carretera('construction-cone'),altura:0.75,n:18,radio:0.34},
+    {ruta:'assets/kenney/city-kit-commercial/detail-parasol-a.glb',altura:3.1,n:12,radio:0.3},
+    {ruta:RUTAS.supervivencia('barrel'),altura:1.05,n:14,radio:0.55},
+    {ruta:RUTAS.supervivencia('box-large'),altura:0.9,n:14,caja:[1.05,1.05]},
+    {ruta:RUTAS.carretera('road-sign-stop'),altura:2.6,n:10,radio:0.26},
+    {ruta:RUTAS.carretera('traffic-light'),altura:4.6,n:8,radio:0.36},
+    {ruta:RUTAS.carretera('electricity-pole'),altura:7.5,n:10,radio:0.4},
+    {ruta:RUTAS.supervivencia('fence-fortified'),altura:1.7,n:16,caja:[2.45,0.55]},
+    {ruta:RUTAS.supervivencia('fence'),altura:1.2,n:16,caja:[2.25,0.45]},
+    {ruta:RUTAS.supervivencia('tent'),altura:1.9,n:7,caja:[2.55,2.55]},
+    {ruta:RUTAS.supervivencia('workbench'),altura:1.1,n:6,caja:[1.85,0.95]},
+    {ruta:RUTAS.supervivencia('chest'),altura:0.8,n:8,caja:[1.05,0.75]}
   ];
+  const rnd=_rngLocal(20261223);
+  for(const pieza of piezas){
+    pieza.sitios=[];
+    for(let i=0;i<pieza.n;i++){
+      const pueblo=PUEBLOS[Math.floor(rnd()*PUEBLOS.length)];
+      const a=rnd()*Math.PI*2,r=10+rnd()*(pueblo.radio*0.95-10);
+      const x=pueblo.x+Math.cos(a)*r,z=pueblo.z+Math.sin(a)*r;
+      if(Math.abs(z)<8||!sitioLibre(x,z,1.15,true))continue;
+      pieza.sitios.push({x,z,rotY:rnd()*Math.PI*2});
+    }
+  }
   for(const pieza of piezas){
     try{
       const gltf=await cargarModelo(pieza.ruta);
-      for(let i=0;i<pieza.n;i++){
-        const pueblo=PUEBLOS[entero(0,PUEBLOS.length-1)];
-        const a=Math.random()*Math.PI*2,r=aleatorio(10,pueblo.radio*0.95);
-        const x=pueblo.x+Math.cos(a)*r,z=pueblo.z+Math.sin(a)*r;
-        if(Math.abs(z)<8)continue;
+      for(const sitio of pieza.sitios){
         const modelo=clonarModelo(gltf);escalarAAltura(modelo,pieza.altura);
         const contenedor=new THREE.Group();contenedor.add(modelo);
-        contenedor.position.set(x,alturaTerreno(x,z),z);
-        contenedor.rotation.y=Math.random()*Math.PI*2;
+        const baseY=alturaTerreno(sitio.x,sitio.z);
+        contenedor.position.set(sitio.x,baseY,sitio.z);
+        contenedor.rotation.y=sitio.rotY;
         escena.add(contenedor);
-        propsCC0.push({grupo:contenedor,x,z,distancia:155});
+        propsCC0.push({grupo:contenedor,x:sitio.x,z:sitio.z,distancia:155});
+        if(pieza.caja)colisionCaja(sitio.x,sitio.z,pieza.caja[0],pieza.caja[1],
+          sitio.rotY,{yMin:baseY-0.15,yMax:baseY+pieza.altura+0.08});
+        else if(pieza.radio)colisionCirculo(sitio.x,sitio.z,pieza.radio,
+          {yMin:baseY-0.15,yMax:baseY+pieza.altura+0.08});
       }
-    }catch(e){/* sin esta pieza */}
+    }catch(e){/* sin esta pieza ni su hitbox */}
   }
 }
 
@@ -4592,7 +5024,7 @@ async function atrezoCC0(){
   // Packs CC0 nuevos (19/12/2026): Furniture, Food y City Industrial de
   // Kenney. Posiciones fijas para todo el grupo, pocos GLB ligeros y
   // culling por distancia: se ve más pueblo sin saturar el navegador.
-  const colocar=async(ruta,x,z,altura,rotY=0,distancia=150,yExtra=0,padre=null)=>{
+  const colocar=async(ruta,x,z,altura,rotY=0,distancia=150,yExtra=0,padre=null,edPadre=null)=>{
     try{
       const gltf=await cargarModelo(ruta);
       const modelo=clonarModelo(gltf);
@@ -4608,6 +5040,34 @@ async function atrezoCC0(){
       contenedor.rotation.y=rotY;
       (padre||escena).add(contenedor);
       if(!padre)propsCC0.push({grupo:contenedor,x,z,distancia});
+      // Hitbox según la pieza: hitos, mobiliario de plaza y muebles
+      // interiores sólidos. Comida, alfombras y objetos pequeños no bloquean.
+      const espec=[
+        ['water-tower',{radio:3.05}],['windmill',{radio:1.45}],
+        ['chimney-medium',{radio:2.45}],['detail-tank',{caja:[6.2,3.3]}],
+        ['solar-panel',{caja:[3.7,2.5]}],['shipping-container',{caja:[6.25,2.65]}],
+        ['bench',{caja:[1.95,0.8]}],['pottedPlant',{radio:0.44}],
+        ['cardboardBoxOpen',{caja:[0.68,0.68]}],
+        ['loungeSofaLong',{caja:[2.55,1.15]}],['televisionModern',{caja:[1.55,0.5]}],
+        ['kitchenFridge',{caja:[0.98,0.88]}],['table',{caja:[1.55,1.05]}],
+        ['chair',{caja:[0.66,0.66]}],['bedSingle',{caja:[1.3,2.55]}],
+        ['desk',{caja:[1.75,0.95]}],['bookcaseOpen',{caja:[1.85,0.6]}]
+      ].find(([nombre])=>ruta.includes(nombre))?.[1];
+      if(espec&&altura>0.35){
+        if(edPadre){
+          if(espec.caja)colisionCajaLocal(edPadre.x,edPadre.z,edPadre.rotY,x,z,
+            espec.caja[0],espec.caja[1],
+            {rotExtra:rotY,yMin:edPadre.sueloY-0.05,yMax:edPadre.sueloY+altura+0.08});
+          else colisionCirculoLocal(edPadre.x,edPadre.z,edPadre.rotY,x,z,espec.radio,
+            {yMin:edPadre.sueloY-0.05,yMax:edPadre.sueloY+altura+0.08});
+        }else{
+          const baseY=alturaTerreno(x,z);
+          if(espec.caja)colisionCaja(x,z,espec.caja[0],espec.caja[1],rotY,
+            {yMin:baseY-0.2,yMax:baseY+altura+0.1});
+          else colisionCirculo(x,z,espec.radio,
+            {yMin:baseY-0.2,yMax:baseY+altura+0.1});
+        }
+      }
       return contenedor;
     }catch(e){return null;} // respaldo: el mundo primitivo sigue ahí
   };
@@ -4671,7 +5131,7 @@ async function atrezoCC0(){
   };
   for(const ed of edificiosTransitables){
     for(const [ruta,fx,fz,alt,rot,yExtra=0] of (interiorPorTipo[ed.tipo]||[]))
-      trabajos.push(colocar(ruta,fx*ed.ancho,fz*ed.fondo,alt,rot,0,yExtra,ed.grupo));
+      trabajos.push(colocar(ruta,fx*ed.ancho,fz*ed.fondo,alt,rot,0,yExtra,ed.grupo,ed));
   }
   await Promise.allSettled(trabajos);
 }
@@ -5149,6 +5609,8 @@ function danarJugador(dano){
     mostrarFin('HAS CAÍDO','El valle te ha vencido esta vez… pero despiertas junto al avión estrellado, con lo puesto y la lección aprendida. Tu hijo sigue ahí fuera.');
     setTimeout(()=>{
       jugador.x=SPAWN.x;jugador.z=SPAWN.z;jugador.vida=65;
+      jugador.y=alturaSuelo(jugador.x,jugador.z);
+      resolverSolapesEntidad(jugador,{radio:0.42,altura:1.76,y:jugador.y});
       jugador.hambre=Math.max(jugador.hambre,45);jugador.sed=Math.max(jugador.sed,45);
       jugador.muerto=false;
     },2600);
@@ -5307,6 +5769,7 @@ function ejecutarInteraccionMundo(accion,entrada,quien='local',extraId){
     if(entrada.usado)return;
     entrada.usado=true;
     if(entrada.grupo)escena.remove(entrada.grupo);
+    if(entrada.colisionador)entrada.colisionador.activo=false;
     estallar(entrada.x,alturaSuelo(entrada.x,entrada.z)+0.7,entrada.z,
       accion==='barril'?0x8a5a34:0xa9763f,22,3.6);
     sonido('golpe');
@@ -5363,17 +5826,22 @@ function ejecutarInteraccionMundo(accion,entrada,quien='local',extraId){
     let dx=entrada.x-actor.x,dz=entrada.z-actor.z;
     const largo=Math.hypot(dx,dz)||1;dx/=largo;dz/=largo;
     const ed=entrada.edificio;
+    // La caja también choca: no atraviesa paredes, muebles ni al actor.
+    moverConColisiones(entrada,dx*0.85,dz*0.85,
+      {radio:0.58,altura:1.15,y:ed?ed.sueloY:alturaSuelo(entrada.x,entrada.z),
+       ignorar:entrada.colisionador,pasoMax:0.16});
     if(ed){
       const frente={x:Math.sin(ed.rotY),z:Math.cos(ed.rotY)};
       const lado={x:Math.cos(ed.rotY),z:-Math.sin(ed.rotY)};
-      const rel={x:entrada.x+dx*0.85-ed.x,z:entrada.z+dz*0.85-ed.z};
+      const rel={x:entrada.x-ed.x,z:entrada.z-ed.z};
       const lx=limitar(rel.x*lado.x+rel.z*lado.z,-ed.ancho/2+1.15,ed.ancho/2-1.15);
       const lz=limitar(rel.x*frente.x+rel.z*frente.z,-ed.fondo/2+1.15,ed.fondo/2-1.15);
       entrada.x=ed.x+lado.x*lx+frente.x*lz;
       entrada.z=ed.z+lado.z*lx+frente.z*lz;
-    }else{entrada.x+=dx*0.85;entrada.z+=dz*0.85;}
+    }
     entrada.rotY=(entrada.rotY||0)+0.22;
-    if(entrada.colisionador){entrada.colisionador.x=entrada.x;entrada.colisionador.z=entrada.z;}
+    if(entrada.colisionador)actualizarColisionador(entrada.colisionador,
+      {x:entrada.x,z:entrada.z,rotY:entrada.rotY});
     sonido('golpe');
     if(esLocal)aviso('📦 Caja empujada. A veces esconde algo detrás…',2.4);
     difundirEstadoMundo(accion,entrada);
@@ -5467,6 +5935,7 @@ function aplicarEstadoMundo(m){
   }else if(m.accion==='caja'||m.accion==='barril'){
     entrada.usado=true;
     if(entrada.grupo)escena.remove(entrada.grupo);
+    if(entrada.colisionador)entrada.colisionador.activo=false;
   }else if(m.accion==='bayas'||m.accion==='setas'){
     entrada.usado=true;
     if(entrada.grupoBayas)entrada.grupoBayas.visible=false;
@@ -5476,7 +5945,8 @@ function aplicarEstadoMundo(m){
     if(typeof m.x==='number')entrada.x=m.x;
     if(typeof m.z==='number')entrada.z=m.z;
     if(typeof m.rotY==='number')entrada.rotY=m.rotY;
-    if(entrada.colisionador){entrada.colisionador.x=entrada.x;entrada.colisionador.z=entrada.z;}
+    if(entrada.colisionador)actualizarColisionador(entrada.colisionador,
+      {x:entrada.x,z:entrada.z,rotY:entrada.rotY||0});
   }
 }
 // Linterna: imprescindible en las cuevas, útil de noche
@@ -5818,39 +6288,6 @@ function actualizarCielo(dt){
 }
 
 // ---------- Actualización de entidades ----------
-// Rejilla espacial: solo se comprueban los colisionadores de la celda y vecinas
-// (antes cada entidad recorría TODOS los colisionadores del valle cada frame).
-let _rejillaCol=null,_rejillaColN=-1;
-function _construirRejillaCol(){
-  _rejillaCol=new Map();_rejillaColN=colisionadores.length;
-  for(const c of colisionadores){
-    const clave=Math.floor(c.x/16)+','+Math.floor(c.z/16);
-    let lista=_rejillaCol.get(clave);
-    if(!lista){lista=[];_rejillaCol.set(clave,lista);}
-    lista.push(c);
-  }
-}
-function moverConColisiones(entidad,dx,dz){
-  entidad.x=limitar(entidad.x+dx,-TAM/2+12,TAM/2-12);
-  entidad.z=limitar(entidad.z+dz,-TAM/2+12,TAM/2-12);
-  if(!_rejillaCol||_rejillaColN!==colisionadores.length)_construirRejillaCol();
-  const cx=Math.floor(entidad.x/16),cz=Math.floor(entidad.z/16);
-  for(let gx=cx-1;gx<=cx+1;gx++)for(let gz=cz-1;gz<=cz+1;gz++){
-    const lista=_rejillaCol.get(gx+','+gz);if(!lista)continue;
-    for(const c of lista){
-      if(c.activo===false)continue;
-      const ddx=entidad.x-c.x,ddz=entidad.z-c.z;
-      const minimo=c.r+0.45;
-      if(ddx>minimo||ddx<-minimo||ddz>minimo||ddz<-minimo)continue;
-      const dist2=ddx*ddx+ddz*ddz;
-      if(dist2>0.0001&&dist2<minimo*minimo){
-        const dist=Math.sqrt(dist2);
-        entidad.x=c.x+ddx/dist*minimo;
-        entidad.z=c.z+ddz/dist*minimo;
-      }
-    }
-  }
-}
 function actualizarJugador(dt,tiempo){
   if(jugador.caido){
     jugador.velocidad=0;
@@ -5874,11 +6311,13 @@ function actualizarJugador(dt,tiempo){
   if(mx||mz){
     const largo=Math.hypot(mx,mz);mx/=largo;mz/=largo;
     const prevX=jugador.x,prevZ=jugador.z;
-    moverConColisiones(jugador,mx*jugador.velocidad*dt,mz*jugador.velocidad*dt);
+    moverConColisiones(jugador,mx*jugador.velocidad*dt,mz*jugador.velocidad*dt,
+      {radio:0.42,altura:agachado?1.28:1.76,y:jugador.y,pasoMax:0.2});
     if(!dentroDeCueva(jugador.x,jugador.z)
        &&!(jugador.x>MUELLE.xMin&&jugador.x<MUELLE.xMax&&jugador.z>MUELLE.zMin&&jugador.z<MUELLE.zMax)
        &&alturaTerreno(jugador.x,jugador.z)<-1.25){
       jugador.x=prevX;jugador.z=prevZ; // mar profundo: la corriente te devuelve
+      resolverSolapesEntidad(jugador,{radio:0.42,altura:agachado?1.28:1.76,y:jugador.y});
       jugador.energia=Math.max(0,jugador.energia-dt*22);
       if(!jugador._avisoAgua||tiempo-jugador._avisoAgua>6){
         jugador._avisoAgua=tiempo;
@@ -6239,7 +6678,7 @@ const PLANOS={
     segmentos:()=>[
       ...[-1.8,-1.35,-.9,-.45,0,.45,.9,1.35,1.8].map(x=>_seg(x,1.3,0,2.6,'y',.2)),
       _seg(0,2.25,.17,4.1,'x',.13),_seg(0,.65,.17,4.1,'x',.13)],
-    colisionadores:[[-1.5,0,.62],[0,0,.62],[1.5,0,.62]]},
+    colisionadores:[{lx:0,lz:0,ancho:4.25,fondo:.52,yMin:-.25,yMax:2.68}]},
   puerta:{nombre:'Puerta de troncos',icono:'🚪',radio:1.6,vida:360,
     desc:'Marco con hoja abatible: ábrela y ciérrala con E / F.',
     segmentos:()=>[
@@ -6248,7 +6687,10 @@ const PLANOS={
       ...[-.72,-.36,0,.36,.72].map(x=>_seg(x,1.25,0,2.4,'y',.16,'tronco',{puerta:true})),
       _seg(-.05,1.85,.13,1.7,'x',.1,'tronco',{puerta:true}),
       _seg(-.05,.62,.13,1.7,'x',.1,'tronco',{puerta:true})],
-    colisionadores:[[-1.15,0,.42],[1.15,0,.42],[0,0,.78]]},
+    colisionadores:[
+      {lx:-1.15,lz:0,ancho:.48,fondo:.52,yMin:-.25,yMax:2.78},
+      {lx:1.15,lz:0,ancho:.48,fondo:.52,yMin:-.25,yMax:2.78},
+      {lx:0,lz:0,ancho:1.92,fondo:.46,yMin:-.2,yMax:2.52,puerta:true}]},
   suelo:{nombre:'Plataforma / suelo',icono:'🟫',radio:2.5,vida:520,
     desc:'Suelo elevado de 4×4 m: base para tu refugio, se puede subir.',
     segmentos:()=>[
@@ -6268,7 +6710,8 @@ const PLANOS={
       _seg(-1.35,2.72,1.02,2.75,'z',.14,'tronco',{rx:Math.PI/2+.62}),
       _seg(0,2.72,1.02,2.75,'z',.14,'tronco',{rx:Math.PI/2+.62}),
       _seg(1.35,2.72,1.02,2.75,'z',.14,'tronco',{rx:Math.PI/2+.62})],
-    colisionadores:[[-1.85,-1.85,.34],[1.85,-1.85,.34],[-1.85,1.85,.34],[1.85,1.85,.34]],
+    colisionadores:[[-1.85,-1.85],[1.85,-1.85],[-1.85,1.85],[1.85,1.85]]
+      .map(([lx,lz])=>({lx,lz,r:.34,yMin:-.2,yMax:2.78})),
     soporte:(lx,lz)=>(Math.abs(lx)<2.1&&Math.abs(lz)<2.1)?3.42-Math.abs(lz)*.62:null},
   torre:{nombre:'Torre de vigilancia',icono:'🗼',radio:3.1,vida:760,
     desc:'Plataforma alta con rampa y barandilla para vigilar la isla.',
@@ -6284,7 +6727,12 @@ const PLANOS={
       _seg(.75,1.55,2.85,3.9,'z',.14,'tronco',{rx:Math.PI/2-.72}),
       ...[[2.72,2.95],[2.15,3.5],[1.58,4.05],[1.0,4.6],[.45,5.15]]
         .map(([y,z])=>_seg(0,y,z,1.9,'x',.12,'tronco',{rx:-.72}))],
-    colisionadores:[[-1.7,-1.7,.4],[1.7,-1.7,.4],[-1.7,1.2,.4],[1.7,1.2,.4]],
+    colisionadores:[
+      ...[[-1.7,-1.7],[1.7,-1.7],[-1.7,1.2],[1.7,1.2]]
+        .map(([lx,lz])=>({lx,lz,r:.4,yMin:-.2,yMax:3.5})),
+      {lx:0,lz:-1.95,ancho:4.0,fondo:.42,yMin:3.55,yMax:4.28},
+      {lx:-1.95,lz:-.25,ancho:.42,fondo:3.7,yMin:3.55,yMax:4.28},
+      {lx:1.95,lz:-.25,ancho:.42,fondo:3.7,yMin:3.55,yMax:4.28}],
     soporte:(lx,lz)=>{
       if(Math.abs(lx)<2&&lz>-2&&lz<1.55)return 3.44;
       if(Math.abs(lx)<1.05&&lz>=1.55&&lz<4.7)return Math.max(.2,3.44-(lz-1.55)*1.03);
@@ -6297,7 +6745,12 @@ const PLANOS={
       _seg(0,.62,-.72,8,'x',.15),_seg(0,.62,0,8,'x',.15),_seg(0,.62,.72,8,'x',.15),
       _seg(0,1.55,-1.05,8,'x',.1),_seg(0,1.55,1.05,8,'x',.1),
       _seg(0,1.05,0,2.3,'z',.11)],
-    colisionadores:[],soporte:(lx,lz)=>(Math.abs(lx)<4.05&&Math.abs(lz)<1.15)?.8:null},
+    colisionadores:[
+      {lx:0,lz:-1.05,ancho:8.25,fondo:.42,yMin:.92,yMax:1.72},
+      {lx:0,lz:1.05,ancho:8.25,fondo:.42,yMin:.92,yMax:1.72},
+      ...[[-3.4,-.95],[-3.4,.95],[3.4,-.95],[3.4,.95]]
+        .map(([lx,lz])=>({lx,lz,r:.3,yMin:-.25,yMax:1.35}))],
+    soporte:(lx,lz)=>(Math.abs(lx)<4.05&&Math.abs(lz)<1.15)?.8:null},
   hoguera:{nombre:'Hoguera grande',icono:'🔥',radio:1.5,vida:300,
     desc:'Fuego permanente: cocina en ella y ahuyenta la oscuridad.',
     segmentos:()=>[
@@ -6307,7 +6760,7 @@ const PLANOS={
       _seg(.34,.42,-.52,1.55,'z',.14,'tronco',{ry:-.3}),
       _seg(0,.62,0,1.45,'x',.13,'tronco',{ry:1.15}),
       _seg(0,.18,0,1.1,'z',.12)],
-    colisionadores:[[0,0,.85]]},
+    colisionadores:[{lx:0,lz:0,r:.92,yMin:-.15,yMax:1.05}]},
   pinchos:{nombre:'Defensa de pinchos',icono:'🦔',radio:1.9,vida:380,
     desc:'Troncos afilados hacia fuera: hieren a los infectados que empujan.',
     segmentos:()=>[
@@ -6319,7 +6772,7 @@ const PLANOS={
       _seg(.4,.72,-.55,1.9,'z',.17,'cono',{rx:Math.PI/2+.5}),
       _seg(1.2,.72,-.55,1.9,'z',.17,'cono',{rx:Math.PI/2+.5}),
       _seg(0,.34,.45,3.4,'x',.12)],
-    colisionadores:[[-1.1,0,.5],[0,0,.5],[1.1,0,.5]]},
+    colisionadores:[{lx:0,lz:-.18,ancho:3.65,fondo:1.35,yMin:-.15,yMax:1.42}]},
   cabana:{nombre:'Cabaña básica',icono:'🛖',radio:3.2,vida:980,
     desc:'Refugio completo por piezas: suelo, paredes, puerta y techo.',
     segmentos:()=>[
@@ -6341,9 +6794,12 @@ const PLANOS={
       _seg(-1.4,3.32,1.08,2.9,'z',.14,'tronco',{rx:Math.PI/2+.58}),
       _seg(0,3.32,1.08,2.9,'z',.14,'tronco',{rx:Math.PI/2+.58}),
       _seg(1.4,3.32,1.08,2.9,'z',.14,'tronco',{rx:Math.PI/2+.58})],
-    colisionadores:[[-1.6,-2.05,.55],[0,-2.05,.55],[1.6,-2.05,.55],
-      [-2.05,-1.2,.5],[-2.05,1.2,.5],[2.05,-1.2,.5],[2.05,1.2,.5],
-      [-1.55,2.05,.55],[1.55,2.05,.55]],
+    colisionadores:[
+      {lx:0,lz:-2.05,ancho:4.45,fondo:.52,yMin:-.2,yMax:2.72},
+      {lx:-2.05,lz:0,ancho:.52,fondo:4.45,yMin:-.2,yMax:2.72},
+      {lx:2.05,lz:0,ancho:.52,fondo:4.45,yMin:-.2,yMax:2.72},
+      {lx:-1.55,lz:2.05,ancho:1.72,fondo:.52,yMin:-.2,yMax:2.72},
+      {lx:1.55,lz:2.05,ancho:1.72,fondo:.52,yMin:-.2,yMax:2.72}],
     soporte:(lx,lz)=>(Math.abs(lx)<2.15&&Math.abs(lz)<2.15)?.6:null}
 };
 for(const def of Object.values(PLANOS))def.coste=def.segmentos().length;
@@ -6497,6 +6953,7 @@ function _partesArbol(arbol){
   return partes;
 }
 function ocultarArbol(arbol,oculto){
+  if(arbol.colisionador)arbol.colisionador.activo=!oculto;
   if(arbol.indice===undefined)return;
   if(oculto){
     if(!arbol._matricesGuardadas){
@@ -6620,10 +7077,19 @@ function validezPlano(tipo,x,z,rot){
     const d=Math.hypot(pieza.x-x,pieza.z-z);
     if(d<(def.radio+PLANOS[pieza.tipo].radio)*0.62)return false;
   }
-  // No atravesar edificios/coches/árboles: colisionadores en la huella
+  // No atravesar edificios/coches/árboles: se comprueba la huella real
+  // (círculos y cajas orientadas) en el centro y los bordes del plano.
+  const muestras=[[0,0],[def.radio*.82,0],[-def.radio*.82,0],
+    [0,def.radio*.82],[0,-def.radio*.82]];
   for(const c of colisionadores){
     if(c.activo===false||c.piezaId)continue;
-    if(Math.hypot(c.x-x,c.z-z)<Math.min(def.radio,.9)+c.r*.45)return false;
+    if(c.yMax!==undefined&&c.yMax<centroY+0.15)continue;
+    if(c.yMin!==undefined&&c.yMin>centroY+2.9)continue;
+    if(Math.hypot(c.x-x,c.z-z)>def.radio+c.r+1)continue;
+    for(const [lx,lz] of muestras){
+      const wx=x+lx*cos+lz*sen,wz=z-lx*sen+lz*cos;
+      if(distanciaPuntoColisionador(wx,wz,c)<0.3)return false;
+    }
   }
   if(Math.hypot(jugador.x-x,jugador.z-z)<1.1&&tipo!=='suelo'&&tipo!=='hoguera')return false;
   return true;
@@ -6676,10 +7142,13 @@ function crearPiezaConstruccion(tipo,x,z,rot,datosRemotos){
     ultimoPincho:0};
   if(datosRemotos)contadorPieza=Math.max(contadorPieza,pieza.id+1);
   pieza.completa=pieza.hechos>=def.coste;
-  const cos=Math.cos(pieza.rot),sen=Math.sin(pieza.rot);
-  for(const [lx,lz,r] of def.colisionadores){
-    const c={x:x+lx*cos+lz*sen,z:z-lx*sen+lz*cos,r,activo:false,piezaId:pieza.id};
-    pieza.colisionadores.push(c);colisionadores.push(c);
+  for(const espec of def.colisionadores){
+    const op={activo:false,piezaId:pieza.id,esPuerta:!!espec.puerta,
+      yMin:pieza.y+(espec.yMin??-0.25),yMax:pieza.y+(espec.yMax??2.8)};
+    const c=espec.ancho!==undefined
+      ?colisionCajaLocal(x,z,pieza.rot,espec.lx,espec.lz,espec.ancho,espec.fondo,op)
+      :colisionCirculoLocal(x,z,pieza.rot,espec.lx,espec.lz,espec.r,op);
+    pieza.colisionadores.push(c);
   }
   if(tipo==='hoguera'){
     const llama=new THREE.Mesh(new THREE.ConeGeometry(.55,1.5,10),
@@ -6699,10 +7168,8 @@ function serializarPieza(pieza){
     hechos:pieza.hechos,vida:Math.round(pieza.vida),puertaAbierta:pieza.puertaAbierta};
 }
 function actualizarColisionadoresPieza(pieza){
-  pieza.colisionadores.forEach((c,i)=>{
-    c.activo=pieza.completa&&!(pieza.tipo==='puerta'&&pieza.puertaAbierta&&i===2);
-  });
-  _rejillaColN=-1; // la rejilla se reconstruye en el siguiente movimiento
+  for(const c of pieza.colisionadores)
+    c.activo=pieza.completa&&!(pieza.puertaAbierta&&c.esPuerta);
 }
 function difundirPieza(pieza){
   if(modoRed==='anfitrion')difundir({tipo:'piezaActualizada',pieza:serializarPieza(pieza)});
@@ -6756,11 +7223,8 @@ function danarPiezaConstruccion(pieza,dano){
 function destruirPiezaConstruccion(pieza,dejarTroncos){
   const i=piezasConstruccion.indexOf(pieza);if(i<0)return;
   piezasConstruccion.splice(i,1);
-  for(const c of pieza.colisionadores){
-    const j=colisionadores.indexOf(c);if(j>=0)colisionadores.splice(j,1);
-  }
+  for(const c of pieza.colisionadores)quitarColisionador(c);
   if(pieza.llama)escena.remove(pieza.llama);
-  _rejillaColN=-1;
   reconstruirInstanciasConstruccion();
   if(modoRed==='anfitrion')difundir({tipo:'piezaDestruida',id:pieza.id});
   if(dejarTroncos&&modoRed!=='invitado'){
@@ -7294,7 +7758,16 @@ let vehiculoActual=null;
 function alternarVehiculo(){
   if(vehiculoActual){
     const c=vehiculoActual;vehiculoActual=null;
-    jugador.x=c.x+3.2;jugador.z=c.z+1.5;jugador.velocidad=0;
+    // Bajar a un lateral libre, nunca dentro de un edificio u otro coche.
+    const cos=Math.cos(c.rotY),sen=Math.sin(c.rotY);
+    let salida=null;
+    for(const [lx,lz] of [[0,2.15],[0,-2.15],[3.45,0],[-3.45,0],[2.6,2.2],[-2.6,-2.2]]){
+      const x=c.x+lx*cos+lz*sen,z=c.z-lx*sen+lz*cos;
+      if(posicionLibre(x,z,0.42,{y:alturaSuelo(x,z)})){salida={x,z};break;}
+    }
+    if(!salida)salida=buscarPosicionLibre(c.x,c.z,0.42,{evitarAgua:true});
+    jugador.x=salida.x;jugador.z=salida.z;
+    jugador.y=alturaSuelo(jugador.x,jugador.z);jugador.vy=0;jugador.velocidad=0;
     aviso('Has bajado del coche');iniciarAccion('coche');return;
   }
   let mejor=null,mejorDist=4.6;
@@ -7323,8 +7796,26 @@ function actualizarVehiculo(dt){
   if(Math.abs(c.velocidad)>0.4){
     const giro=((teclas[ajustes.teclas.izquierda]?1:0)-(teclas[ajustes.teclas.derecha]?1:0))*0.85*dt*Math.sign(c.velocidad);
     c.rotY+=giro;
-    c.x=limitar(c.x+Math.sin(c.rotY)*c.velocidad*dt,-TAM/2+14,TAM/2-14);
-    c.z=limitar(c.z+Math.cos(c.rotY)*c.velocidad*dt,-TAM/2+14,TAM/2-14);
+    const prevX=c.x,prevZ=c.z;
+    const yAntes=alturaSuelo(c.x,c.z,c.grupo.position.y);
+    // El morro del modelo es el eje local +X. Dos puntos de carrocería
+    // (delante/detrás) con subpasos: no se atraviesan edificios ni árboles.
+    const movimiento=moverConColisiones(c,
+      Math.cos(c.rotY)*c.velocidad*dt,-Math.sin(c.rotY)*c.velocidad*dt,
+      {rotY:c.rotY,y:yAntes,altura:1.72,ignorar:c.colisionador,pasoMax:0.14,
+       puntos:[{lx:1.38,lz:0,r:0.98},{lx:-1.38,lz:0,r:0.98}]});
+    if(alturaTerreno(c.x,c.z)<-1.25){
+      c.x=prevX;c.z=prevZ;c.velocidad=0;
+      aviso('🌊 El coche no puede meterse en el mar profundo.');
+    }else if(movimiento.choco&&movimiento.avance<0.45){
+      const golpe=Math.abs(c.velocidad)>7;
+      c.velocidad*=movimiento.avance<0.1?0:0.28;
+      if(golpe&&(!c._avisoChoque||performance.now()/1000-c._avisoChoque>3)){
+        c._avisoChoque=performance.now()/1000;
+        aviso('💥 ¡Choque! El coche se ha detenido contra el obstáculo.');
+        sonido('golpe');
+      }
+    }
     c.combustible=Math.max(0,c.combustible-Math.abs(c.velocidad)*dt*0.055);
     if(Math.random()<dt*9)   // humo y ruido: atrae infectados cercanos
       estallar(c.x,alturaTerreno(c.x,c.z)+0.7,c.z,0x8a8a8a,2,1.1,1.6);
@@ -7332,11 +7823,17 @@ function actualizarVehiculo(dt){
       for(const zombi of zombis)if(distancia2D(zombi,c)<52){
         zombi.objetivoRuido={x:c.x,z:c.z};zombi.estado='alerta';
       }
-    // Atropello
+    // Atropello según la caja real del coche, no un círculo generoso.
+    if(c.colisionador)actualizarColisionador(c.colisionador,
+      {x:c.x,z:c.z,rotY:c.rotY});
     if(modoRed!=='invitado')for(const zombi of [...zombis])
-      if(distancia2D(zombi,c)<2.4&&Math.abs(c.velocidad)>6)danarZombi(zombi,85);
+      if(Math.abs(c.velocidad)>6&&c.colisionador
+         &&distanciaPuntoColisionador(zombi.x,zombi.z,c.colisionador)<0.45)
+        danarZombi(zombi,85);
   }
-  const y=alturaTerreno(c.x,c.z);
+  const y=alturaSuelo(c.x,c.z,c.grupo.position.y);
+  if(c.colisionador)actualizarColisionador(c.colisionador,
+    {x:c.x,z:c.z,rotY:c.rotY,yMin:y-0.25,yMax:y+1.78});
   c.grupo.position.set(c.x,y,c.z);c.grupo.rotation.y=c.rotY;
   if(c.grupoGLB){c.grupoGLB.position.set(c.x,y,c.z);c.grupoGLB.rotation.y=c.rotY+Math.PI/2;}
   jugador.x=c.x;jugador.z=c.z;jugador.y=y;jugador.velocidad=Math.abs(c.velocidad);
@@ -7501,7 +7998,7 @@ function cargarPartida(){
     const datos=JSON.parse(localStorage.getItem(CLAVE_GUARDADO));
     if(!datos)return false;
     Object.assign(jugador,datos.jugador);
-    jugador.y=alturaTerreno(jugador.x,jugador.z);
+    jugador.y=alturaSuelo(jugador.x,jugador.z,datos.jugador.y);
     for(const clave of Object.keys(RECURSOS)){
       const v=Number(datos.inventario?.[clave]);
       inventario[clave]=Number.isFinite(v)?Math.max(0,Math.floor(v)):inventario[clave];
@@ -7531,6 +8028,7 @@ function cargarPartida(){
       const entrada=interactuables.find(e=>e.id===idUsado);
       if(entrada&&!entrada.usado){entrada.usado=true;
         if(entrada.grupo)escena.remove(entrada.grupo);
+        if(entrada.colisionador)entrada.colisionador.activo=false;
         if(entrada.grupoBayas)entrada.grupoBayas.visible=false;}
     }
     for(const indice of datos.cochesRegistrados||[])
@@ -7548,6 +8046,10 @@ function cargarPartida(){
       aplicarEstadoConstruccionRed(datos.construccion);
       cargandoTronco=!!datos.cargandoTronco;aplicarCargandoTronco();
     }
+    resolverSolapesEntidad(jugador,{radio:0.42,altura:1.76,y:jugador.y});
+    jugador.y=alturaSuelo(jugador.x,jugador.z,jugador.y);
+    for(const s of supervivientes)resolverSolapesEntidad(s,
+      {y:alturaSuelo(s.x,s.z,s.grupo.position.y)});
     cambiarArma(armasPoseidas.has(jugador.arma)?jugador.arma:'pistola');
     return true;
   }catch(e){return false;}
@@ -7931,14 +8433,25 @@ function procesarMensajeInvitado(id,m){
   const remoto=asegurarRemoto(id,m.nombre,m.aspecto);
   if(window.__construccionLista&&procesarMensajeConstruccionInvitado(id,remoto,m))return;
   if(m.tipo==='estado'){
-    remoto.tx=m.x;remoto.tz=m.z;remoto.trot=m.rot;
+    // Si un invitado manda una posición imposible dentro de un sólido
+    // (lag, versión antigua), el anfitrión la corrige al hueco libre
+    // más cercano para que nadie se vea atravesando edificios.
+    let destinoX=m.x,destinoZ=m.z;
+    if(Number.isFinite(destinoX)&&Number.isFinite(destinoZ)){
+      const yRemoto=alturaSuelo(destinoX,destinoZ,remoto.grupo.position.y);
+      if(!posicionLibre(destinoX,destinoZ,0.42,{y:yRemoto,altura:1.76})){
+        const libre=buscarPosicionLibre(destinoX,destinoZ,0.42,{y:yRemoto});
+        destinoX=libre.x;destinoZ=libre.z;
+      }
+    }
+    remoto.tx=destinoX;remoto.tz=destinoZ;remoto.trot=m.rot;
     remoto.velocidad=m.velocidad;remoto.arma=m.arma;
     if(m.vida!==undefined)remoto.vida=m.vida;
     if(m.caido!==undefined)remoto.caido=m.caido;
     remoto.accion=m.accion||null;
     // cargandoTronco lo manda el anfitrión (recoger/soltar/poner validados),
     // no el estado del invitado: evitaría pisar la confirmación en curso.
-    if(remoto.x===SPAWN.x&&remoto.z===SPAWN.z){remoto.x=m.x;remoto.z=m.z;}
+    if(remoto.x===SPAWN.x&&remoto.z===SPAWN.z){remoto.x=destinoX;remoto.z=destinoZ;}
   }else if(m.tipo==='disparo'||m.tipo==='golpe'){
     // Ruido e impacto calculados por el anfitrión, con el arma del invitado
     const def=ARMAS[m.arma]||ARMAS.pistola;
@@ -8099,10 +8612,11 @@ function procesarMensajeAnfitrion(m){
         x:zombis[i].x,z:zombis[i].z,registrado:false});
       zombis.splice(i,1);
     }
-    m.supervivientes.forEach(([x,z,rot,estado,orden,vida,armaNivel],i)=>{
+    m.supervivientes.forEach(([x,z,rot,estado,orden,vida,armaNivel,y],i)=>{
       const s=supervivientes[i];if(!s)return;
       if(s.tx===undefined||Math.hypot(s.x-x,s.z-z)>16){s.x=x;s.z=z;}
       s.tx=x;s.tz=z;s.trot=rot;s.estado=estado;
+      s.ty=(y!==undefined?y:alturaSuelo(x,z));
       if(orden!==undefined)s.orden=orden;
       if(vida!==undefined)s.vida=vida;
       if(armaNivel!==undefined)s.armaNivel=armaNivel;
@@ -8133,18 +8647,20 @@ function procesarMensajeAnfitrion(m){
     else if(perroCompanero.animal){perroCompanero.animal=null;perroCompanero.duenoId=null;}
     // Animales y saqueadores según el anfitrión
     const idsAnimales=new Set();
-    for(const [id,x,z,rot,vida] of m.animales||[]){
+    for(const [id,x,z,rot,vida,y] of m.animales||[]){
       idsAnimales.add(id);
       const animal=animales.find(a=>a.id===id);
-      if(animal){animal.tx=x;animal.tz=z;animal.trot=rot;animal.vida=vida;}
+      if(animal){animal.tx=x;animal.tz=z;animal.trot=rot;animal.vida=vida;
+        animal.ty=(y!==undefined?y:alturaSuelo(x,z));}
     }
     for(const animal of animales)
       if(!idsAnimales.has(animal.id)&&animal.vida>0)animal.vida=0;
     const idsSaqueadores=new Set();
-    for(const [id,x,z,rot,vida] of m.saqueadores||[]){
+    for(const [id,x,z,rot,vida,y] of m.saqueadores||[]){
       idsSaqueadores.add(id);
       const sq=saqueadores.find(s=>s.id===id);
-      if(sq){sq.tx=x;sq.tz=z;sq.trot=rot;sq.vida=vida;}
+      if(sq){sq.tx=x;sq.tz=z;sq.trot=rot;sq.vida=vida;
+        sq.ty=(y!==undefined?y:alturaSuelo(x,z));}
     }
     for(const sq of saqueadores)
       if(!idsSaqueadores.has(sq.id)&&sq.vida>0)sq.vida=0;
@@ -8244,14 +8760,17 @@ function construirInstantanea(){
       Math.round(alturaSuelo(z.x,z.z)*100)/100]),
     supervivientes:supervivientes.map(s=>[Math.round(s.x*10)/10,Math.round(s.z*10)/10,
       Math.round(s.grupo.rotation.y*100)/100,s.estado,s.orden,
-      Math.round(s.vida??100),s.armaNivel||0]),
+      Math.round(s.vida??100),s.armaNivel||0,
+      Math.round(alturaSuelo(s.x,s.z,s.grupo.position.y)*100)/100]),
     asentamiento:asentamiento?{x:asentamiento.x,z:asentamiento.z,
       muros:asentamiento.muros,huertos:asentamiento.huertos.length}:null,
     perro:perroCompanero.animal?{animalId:perroCompanero.animal.id,duenoId:perroCompanero.duenoId}:null,
     animales:animales.filter(a=>a.vida>0).map(a=>[a.id,Math.round(a.x*10)/10,
-      Math.round(a.z*10)/10,Math.round(a.grupo.rotation.y*100)/100,Math.round(a.vida)]),
+      Math.round(a.z*10)/10,Math.round(a.grupo.rotation.y*100)/100,Math.round(a.vida),
+      Math.round(alturaSuelo(a.x,a.z,a.grupo.position.y)*100)/100]),
     saqueadores:saqueadores.filter(sq=>sq.vida>0).map(sq=>[sq.id,Math.round(sq.x*10)/10,
-      Math.round(sq.z*10)/10,Math.round(sq.grupo.rotation.y*100)/100,Math.round(sq.vida)]),
+      Math.round(sq.z*10)/10,Math.round(sq.grupo.rotation.y*100)/100,Math.round(sq.vida),
+      Math.round(alturaSuelo(sq.x,sq.z,sq.grupo.position.y)*100)/100]),
     jugadores};
 }
 // --- Red por fotograma: enviar estado e instantáneas, interpolar remotos ---
@@ -8259,8 +8778,8 @@ function actualizarRed(dt,tiempo){
   // Interpolar personajes remotos y animarlos
   for(const remoto of jugadoresRemotos.values()){
     const k=Math.min(dt*9,1);
-    remoto.x+=(remoto.tx-remoto.x)*k;
-    remoto.z+=(remoto.tz-remoto.z)*k;
+    interpolarConColisiones(remoto,k,{radio:0.42,altura:1.76,
+      y:alturaSuelo(remoto.x,remoto.z,remoto.grupo.position.y)});
     let dif=remoto.trot-remoto.grupo.rotation.y;
     while(dif>Math.PI)dif-=Math.PI*2;while(dif<-Math.PI)dif+=Math.PI*2;
     remoto.grupo.rotation.y+=dif*k;
@@ -8308,7 +8827,7 @@ function actualizarRed(dt,tiempo){
     const k=Math.min(dt*7,1);
     for(const zombi of zombis){
       if(zombi.tx===undefined)continue;
-      zombi.x+=(zombi.tx-zombi.x)*k;zombi.z+=(zombi.tz-zombi.z)*k;
+      interpolarConColisiones(zombi,k,{y:zombi.ty});
       const yZ=zombi.ty!==undefined?zombi.ty:alturaSuelo(zombi.x,zombi.z);
       zombi.grupo.position.set(zombi.x,yZ,zombi.z);
       zombi.grupo.rotation.y=zombi.trot;
@@ -8322,8 +8841,8 @@ function actualizarRed(dt,tiempo){
     }
     for(const s of supervivientes){
       if(s.tx===undefined)continue;
-      s.x+=(s.tx-s.x)*k;s.z+=(s.tz-s.z)*k;
-      s.grupo.position.set(s.x,alturaSuelo(s.x,s.z),s.z);
+      interpolarConColisiones(s,k,{y:s.ty});
+      s.grupo.position.set(s.x,s.ty!==undefined?s.ty:alturaSuelo(s.x,s.z,s.grupo.position.y),s.z);
       s.grupo.rotation.y=s.trot||0;
       const dS=Math.hypot(s.x-jugador.x,s.z-jugador.z);
       s.grupo.visible=dS<195;
@@ -8469,6 +8988,10 @@ function actualizarGraficosVivos(dt,tiempo,esNoche){
   tejadoTemplo.castShadow=true;templo.add(tejadoTemplo);
   const rTemplo=rotulo('⛩ TEMPLO','#ffe9b8','#3a2418');rTemplo.position.set(0,8.2,8.6);
   templo.add(rTemplo);grupoZonas.add(templo);
+  // Plataforma escalonada sólida y pilares; no se atraviesa la base.
+  colisionCaja(148,-215,22.3,22.3,0,{yMin:yTemplo-0.4,yMax:yTemplo+6.75});
+  for(const [px,pz] of [[-5,-5],[5,-5],[-5,5],[5,5]])
+    colisionCirculo(148+px,-215+pz,0.82,{yMin:yTemplo+6.4,yMax:yTemplo+13.7});
   const yRadar=alturaTerreno(298,-148);
   const radar=new THREE.Group();radar.position.set(298,yRadar,-148);
   const torre=new THREE.Mesh(new THREE.CylinderGeometry(0.5,1.5,22,8),MAT.metal);
@@ -8478,6 +9001,7 @@ function actualizarGraficosVivos(dt,tiempo,esNoche){
   plato.position.y=23.5;plato.rotation.x=Math.PI*0.72;radar.add(plato);
   const rRadar=rotulo('📡 RADAR','#ffd98a','#20242a');rRadar.position.set(0,6,3);radar.add(rRadar);
   grupoZonas.add(radar);window.__radarPlato=plato;
+  colisionCirculo(298,-148,1.72,{yMin:yRadar-0.3,yMax:yRadar+22.2});
   // Pantano sureste: agua turbia, juncos y niebla baja propia
   for(let i=0;i<16;i++){
     const x=231+aleatorio(-66,66),z=219+aleatorio(-54,54);
@@ -8515,6 +9039,7 @@ function actualizarGraficosVivos(dt,tiempo,esNoche){
     }
     for(const lado of[-1.9,1.9])barricada.add(caja(MAT.madera,0.24,2.1,0.24,lado,1.0,0.16));
     grupoZonas.add(barricada);
+    colisionCaja(x,z,4.78,0.58,ang+Math.PI/2,{yMin:y-0.15,yMax:y+2.12});
     const mancha=new THREE.Mesh(new THREE.CircleGeometry(aleatorio(0.8,1.9),14),matSangreSuelo);
     mancha.rotation.x=-Math.PI/2;mancha.position.set(x+aleatorio(-3,3),y+0.09,z+aleatorio(-3,3));
     mancha.scale.y=0.62;grupoZonas.add(mancha);
@@ -8596,9 +9121,11 @@ function actualizarGraficosVivos(dt,tiempo,esNoche){
       if(torres.some(t=>Math.hypot(x-t.x,z-t.z)<19))continue;
       const ancho=aleatorio(11,19),fondo=aleatorio(10,16);
       const alto=aleatorio(zona.altoMin,zona.altoMax);
-      torres.push({x,z,ancho,fondo,alto,rotY:-a+Math.PI/2+aleatorio(-.25,.25),
+      const rotY=-a+Math.PI/2+aleatorio(-.25,.25),baseY=alturaTerreno(x,z)-.3;
+      torres.push({x,z,ancho,fondo,alto,rotY,
         tono:[0xffffff,0xe8d8c8,0xd8c4b2,0xcbb7a4,0xf0e2d2][entero(0,4)]});
-      colisionadores.push({x,z,r:Math.max(ancho,fondo)*.52});
+      colisionCaja(x,z,ancho+0.18,fondo+0.18,rotY,
+        {yMin:baseY-0.3,yMax:baseY+alto+0.2});
       puestas++;
     }
   }
@@ -8871,7 +9398,8 @@ function actualizarGraficosVivos(dt,tiempo,esNoche){
       for(const pz of[-.62,.62]){
         poner(faros,nf++,c.x+cos*2.2+sen*pz,y+.08,c.z-sen*2.2+cos*pz,c.rotY,1,1,1,0,rotZ);
         poner(espejos,ne++,c.x+cos*.72+sen*(pz*1.62),y+.58,c.z-sen*.72+cos*(pz*1.62),c.rotY,1,1,1,0,rotZ);}
-      if(!sobrePuente)colisionadores.push({x:c.x,z:c.z,r:2.25});
+      colisionCaja(c.x,c.z,4.72,2.08,c.rotY,
+        {yMin:yBase-0.25,yMax:yBase+(c.volcado?2.15:1.78)});
     });
     ruedas.count=nr;parachoques.count=np;faros.count=nf;espejos.count=ne;
     carrocerias.castShadow=cabinas.castShadow=true;
@@ -8890,8 +9418,9 @@ function actualizarGraficosVivos(dt,tiempo,esNoche){
     ];
     for(const [x,z] of sitios){
       if(!sitioLibre(x,z,2.6))continue;
-      arboles.push({x,z,esc:aleatorio(1.25,1.75),rot:Math.random()*Math.PI*2});
-      colisionadores.push({x,z,r:.85});
+      const esc=aleatorio(1.25,1.75),baseY=alturaTerreno(x,z);
+      arboles.push({x,z,esc,rot:Math.random()*Math.PI*2});
+      colisionCirculo(x,z,0.42+0.38*esc,{yMin:baseY-0.25,yMax:baseY+6.6*esc});
     }
     const troncos=new THREE.InstancedMesh(
       geometriaIrregular(new THREE.CylinderGeometry(.3,.72,6.4,10,3),.18,83),MAT.tronco,arboles.length);
@@ -8946,7 +9475,12 @@ function actualizarGraficosVivos(dt,tiempo,esNoche){
       for(const lado of[-5.2,5.2]){
         const barrera=caja(matPilar,largo,.95,.42,cx,yBase+t.y+.85,Z+lado);
         barrera.rotation.z=t.rotZ;autopista.add(barrera);
+        // Barrera solo a altura del tablero: bajo la autopista se pasa.
+        colisionCaja(cx,Z+lado,largo,0.58,0,
+          {yMin:yBase+t.y+0.32,yMax:yBase+t.y+1.42});
       }
+      colisionCaja(cx,Z,largo,11.2,0,
+        {yMin:yBase+t.y-0.48,yMax:yBase+t.y+0.44});
       // Línea central desgastada
       const linea=caja(new THREE.MeshStandardMaterial({color:0xd8d2b8,roughness:.9}),
         largo,.06,.34,cx,yBase+t.y+.46,Z);
@@ -8959,16 +9493,17 @@ function actualizarGraficosVivos(dt,tiempo,esNoche){
       const ySuelo=alturaTerreno(x,Z);
       const alto=(yBase+Y-.4)-ySuelo;
       poner(pilares,i,x,ySuelo+alto/2,Z,0,1,alto,1);
-      colisionadores.push({x,z:Z,r:2.4});
+      colisionCaja(x,Z,1.92,7.72,0,{yMin:ySuelo-0.3,yMax:yBase+Y-0.2});
     });
     pilares.castShadow=pilares.receiveShadow=true;
     autopista.add(pilares);
     const escombros=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(.8,0),
       new THREE.MeshStandardMaterial({color:0x7a766c,roughness:1,flatShading:true}),130);
     for(let i=0;i<130;i++){
-      const x=aleatorio(104,166),z=Z+aleatorio(-9,9);
-      poner(escombros,i,x,alturaTerreno(x,z)+aleatorio(.15,.8),z,
-        Math.random()*Math.PI,aleatorio(.35,1.5));
+      const x=aleatorio(104,166),z=Z+aleatorio(-9,9),esc=aleatorio(.35,1.5);
+      const h=alturaTerreno(x,z);
+      poner(escombros,i,x,h+aleatorio(.15,.8),z,Math.random()*Math.PI,esc);
+      if(esc>=1.02)colisionCirculo(x,z,esc*0.82,{yMin:h-0.2,yMax:h+esc*1.15});
     }
     escombros.castShadow=escombros.receiveShadow=true;
     autopista.add(escombros);
@@ -8991,7 +9526,8 @@ function actualizarGraficosVivos(dt,tiempo,esNoche){
     for(const lado of[-1,1]){
       const estribo=caja(matPilar,4.5,Y,12,122+lado*17.5,yBase+Y/2-.4,Z);
       autopista.add(estribo);
-      colisionadores.push({x:122+lado*17.5,z:Z,r:3.4});
+      colisionCaja(122+lado*17.5,Z,4.72,12.25,0,
+        {yMin:yBase-0.6,yMax:yBase+Y-0.2});
     }
     grupoUrbano.add(autopista);
     propsCC0.push({grupo:autopista,x:45,z:Z,distancia:360});
@@ -9056,7 +9592,20 @@ function actualizarGraficosVivos(dt,tiempo,esNoche){
     cupula.add(rotuloCupula);
     grupoUrbano.add(cupula);
     propsCC0.push({grupo:cupula,x:CX,z:CZ,distancia:380});
-    colisionadores.push({x:CX,z:CZ,r:16.5});
+    // Huella por piezas en coordenadas locales: cuerpo, alas, columnas,
+    // escalones y valla con su puerta. Antes un círculo r16.5 dejaba
+    // atravesar alas/pórtico y a veces ni se detectaba por la rejilla.
+    colisionCajaLocal(CX,CZ,rotY,0,0,30.25,20.25,{yMin:y-0.3,yMax:y+13.2});
+    colisionCajaLocal(CX,CZ,rotY,-19,1,12.25,16.25,{yMin:y-0.3,yMax:y+9.2});
+    colisionCajaLocal(CX,CZ,rotY,19,1,12.25,16.25,{yMin:y-0.3,yMax:y+9.2});
+    for(let i=0;i<8;i++)
+      colisionCirculoLocal(CX,CZ,rotY,-12.25+i*3.5,12.4,0.72,
+        {yMin:y-0.2,yMax:y+10.7});
+    colisionCajaLocal(CX,CZ,rotY,0,14.1,18.3,3.4,{yMin:y-0.2,yMax:y+1.72});
+    colisionCajaLocal(CX,CZ,rotY,-15.2,19.5,21.6,0.42,{yMin:y-0.15,yMax:y+2.15});
+    colisionCajaLocal(CX,CZ,rotY,15.2,19.5,21.6,0.42,{yMin:y-0.15,yMax:y+2.15});
+    for(const px of[-5.2,5.2,-26,26])
+      colisionCajaLocal(CX,CZ,rotY,px,19.5,1.38,1.38,{yMin:y-0.15,yMax:y+3.0});
     conteos.cupula=1;
   }
   window.__urbanoVerde={conteos,torres:torres.length,
@@ -9365,8 +9914,13 @@ function crearAnimal(tipo,x,z){
     rumbo:Math.random()*Math.PI*2,fase:Math.random()*10,velocidadActual:0,
     asustadoHasta:0,pastandoHasta:0,volando:0,tiempoMuerto:0,
     radioImpacto:tipo==='ciervo'?0.42:tipo==='perro'?0.3:0.18,
-    alturaImpacto:tipo==='ciervo'?1.15:tipo==='perro'?0.68:0.45};
-  animales.push(animal);return animal;
+    alturaImpacto:tipo==='ciervo'?1.15:tipo==='perro'?0.68:0.45,
+    radioColision:tipo==='ciervo'?0.48:tipo==='perro'?0.36:0.24,
+    alturaColision:tipo==='ciervo'?1.55:tipo==='perro'?0.78:0.55};
+  animales.push(animal);
+  if(tipo!=='buho'&&tipo!=='murcielago')
+    resolverSolapesEntidad(animal,{y:alturaTerreno(x,z)});
+  return animal;
 }
 { // Manadas y perros callejeros en sitios fijos para todo el grupo
   const manadas=[[-205,-118],[-92,168],[72,-196],[168,142],[-262,118],[238,-206]];
@@ -9427,7 +9981,10 @@ function actualizarAnimales(dt,tiempo){
     let velocidad=0,rumbo=animal.rumbo;
     if(modoRed==='invitado'){
       const k=Math.min(dt*6,1);
-      animal.x+=(animal.tx-animal.x)*k;animal.z+=(animal.tz-animal.z)*k;
+      if(animal.tipo==='buho'||animal.tipo==='murcielago'
+         ||(animal.tipo==='cuervo'&&animal.volando>0.25)){
+        animal.x+=(animal.tx-animal.x)*k;animal.z+=(animal.tz-animal.z)*k;
+      }else interpolarConColisiones(animal,k,{y:animal.ty});
       velocidad=Math.hypot(animal.tx-animal.x,animal.tz-animal.z)>1.2?3.4:0.8;
       animal.grupo.rotation.y=animal.trot;
     }else if(animal===perroCompanero.animal){
@@ -9547,8 +10104,8 @@ function actualizarAnimales(dt,tiempo){
 // ---------- Campamentos de saqueadores hostiles ----------
 const saqueadores=[];let contadorSaqueador=0;
 function crearCampamentoSaqueador(cx,cz,rotY){
-  const g=new THREE.Group();
-  g.position.set(cx,alturaTerreno(cx,cz),cz);g.rotation.y=rotY;
+  const g=new THREE.Group(),baseY=alturaTerreno(cx,cz);
+  g.position.set(cx,baseY,cz);g.rotation.y=rotY;
   const matLona=new THREE.MeshStandardMaterial({color:0x5a6148,roughness:.95});
   const matLona2=new THREE.MeshStandardMaterial({color:0x7a5a3a,roughness:.95});
   for(const [tx,tz,mat] of[[-4.5,-2.5,matLona],[4.2,-3.4,matLona2],[0.5,5,matLona]]){
@@ -9557,9 +10114,8 @@ function crearCampamentoSaqueador(cx,cz,rotY){
     tienda.add(caja(new THREE.MeshStandardMaterial({color:0x14161a,roughness:1}),
       1.15,1.35,0.1,0,0.72,2.12));
     tienda.rotation.y=aleatorio(-0.5,0.5);g.add(tienda);
-    const w={x:cx+tx*Math.cos(rotY)+tz*Math.sin(rotY),
-             z:cz-tx*Math.sin(rotY)+tz*Math.cos(rotY)};
-    colisionadores.push({x:w.x,z:w.z,r:2.1});
+    colisionCajaLocal(cx,cz,rotY,tx,tz,3.65,4.45,
+      {rotExtra:tienda.rotation.y,yMin:baseY-0.15,yMax:baseY+2.15});
   }
   // Sacos terreros, cajas y bidones
   for(let i=0;i<9;i++){
@@ -9570,9 +10126,17 @@ function crearCampamentoSaqueador(cx,cz,rotY){
     saco.scale.set(1.35,0.55,0.8);
     saco.position.set(Math.cos(a)*7.4,0.32,Math.sin(a)*7.4);
     saco.rotation.y=-a;saco.castShadow=true;g.add(saco);
+    colisionCajaLocal(cx,cz,rotY,Math.cos(a)*7.4,Math.sin(a)*7.4,1.75,1.05,
+      {rotExtra:-a,yMin:baseY-0.1,yMax:baseY+0.72});
   }
-  for(let i=0;i<5;i++)
-    g.add(caja(MAT.madera,0.95,0.95,0.95,aleatorio(-5.5,5.5),0.48,aleatorio(-5,5)));
+  for(let i=0;i<5;i++){
+    const cajaX=aleatorio(-5.5,5.5),cajaZ=aleatorio(-5,5);
+    g.add(caja(MAT.madera,0.95,0.95,0.95,cajaX,0.48,cajaZ));
+    colisionCajaLocal(cx,cz,rotY,cajaX,cajaZ,1.08,1.08,
+      {yMin:baseY-0.1,yMax:baseY+1.0});
+  }
+  colisionCirculo(cx,cz,1.02,{yMin:baseY-0.1,yMax:baseY+1.0});
+  colisionCajaLocal(cx,cz,rotY,0,8.2,5.5,0.42,{yMin:baseY-0.1,yMax:baseY+2.55});
   // Hoguera central con luz
   const llama=new THREE.Mesh(new THREE.ConeGeometry(0.42,1.2,9),
     new THREE.MeshStandardMaterial({color:0xff8c2e,emissive:0xff6a00,
@@ -9599,10 +10163,13 @@ function crearCampamentoSaqueador(cx,cz,rotY){
     grupo.add(panuelo);
     grupo.add(sombraContacto(0.55));
     grupo.position.set(x,alturaTerreno(x,z),z);escena.add(grupo);
-    saqueadores.push({id:contadorSaqueador++,esSaqueador:true,x,z,tx:x,tz:z,trot:0,
+    const saqueador={id:contadorSaqueador++,esSaqueador:true,x,z,tx:x,tz:z,trot:0,
       vida:95,grupo,visual,campamento,rumbo:Math.random()*Math.PI*2,
       fase:Math.random()*10,ultimoDisparo:0,velocidadActual:0,tiempoMuerto:0,
-      radioImpacto:0.24,alturaImpacto:1.28});
+      radioImpacto:0.24,alturaImpacto:1.28,
+      radioColision:0.42,alturaColision:1.76};
+    saqueadores.push(saqueador);
+    resolverSolapesEntidad(saqueador,{y:grupo.position.y});
   }
   crearBotin(cx+2.6,cz+1.8,'municion',16);
   crearBotin(cx-2.8,cz-1.4,'comida',4);
@@ -9643,7 +10210,7 @@ function actualizarSaqueadores(dt,tiempo){
     let velocidad=0;
     if(modoRed==='invitado'){
       const k=Math.min(dt*6,1);
-      sq.x+=(sq.tx-sq.x)*k;sq.z+=(sq.tz-sq.z)*k;
+      interpolarConColisiones(sq,k,{radio:0.42,altura:1.76,y:sq.ty});
       velocidad=Math.hypot(sq.tx-sq.x,sq.tz-sq.z)>1?3:0.7;
       sq.grupo.rotation.y=sq.trot;
     }else if(jugando){
@@ -9734,8 +10301,9 @@ function crearMesaTrabajo(x,z,rotY=0){
   lampara.position.set(0,1.9,0);g.add(lampara);
   const cartel=rotulo('🔧 TALLER','#f2ead8','#37474f');
   cartel.scale.setScalar(0.52);cartel.position.set(0,2.15,-0.55);g.add(cartel);
-  g.position.set(x,alturaTerreno(x,z),z);g.rotation.y=rotY;escena.add(g);
-  colisionadores.push({x,z,r:1.35});
+  const baseY=alturaTerreno(x,z);
+  g.position.set(x,baseY,z);g.rotation.y=rotY;escena.add(g);
+  colisionCaja(x,z,2.68,1.45,rotY,{yMin:baseY-0.1,yMax:baseY+1.45});
   registrarInteractuable('mesa',x,z,'Mejorar el arma en la mesa de trabajo',{radio:3.8});
 }
 for(const pueblo of PUEBLOS)crearMesaTrabajo(pueblo.x-9,pueblo.z+11,0.5);
@@ -9746,7 +10314,9 @@ crearMesaTrabajo(-86,132,-0.4); // junto al campamento saqueador oeste, si te at
   for(const dx of[-1.1,0,1.1])g.add(caja(MAT.madera,0.16,0.85,0.16,dx,0.1,0));
   g.add(caja(new THREE.MeshStandardMaterial({color:0x2e6b8a,roughness:.7}),
     0.55,0.42,0.55,0.85,0.72,0)); // cubo
-  g.position.set(-176,alturaTerreno(-176,82),82);g.rotation.y=-0.7;escena.add(g);
+  const baseYPesca=alturaTerreno(-176,82);
+  g.position.set(-176,baseYPesca,82);g.rotation.y=-0.7;escena.add(g);
+  colisionCaja(-176,82,2.82,1.32,-0.7,{yMin:baseYPesca-0.35,yMax:baseYPesca+0.62});
   registrarInteractuable('pesca',-176,82,'Pescar en el lago 🎣',{radio:4.2});
   registrarInteractuable('pesca',-40,292,'Pescar en la orilla 🎣',{radio:4.2});
 }
@@ -9798,6 +10368,8 @@ let faroHaz=null,faroLampara=null;
   for(const lado of[-1,1]){ // largueros y baranda parcial rota
     puertoGrupo.add(caja(MAT.tronco,0.32,0.32,largoMuelle,
       P.x+lado*(anchoMuelle/2-0.2),MUELLE.deckY+0.12,(MUELLE.zMin+MUELLE.zMax)/2));
+    colisionCaja(P.x+lado*(anchoMuelle/2-0.2),(MUELLE.zMin+MUELLE.zMax)/2,
+      0.48,largoMuelle,0,{yMin:MUELLE.deckY-0.05,yMax:MUELLE.deckY+0.42});
   }
   { // Postes del muelle instanciados: una sola llamada de dibujo
     const geoPoste=new THREE.CylinderGeometry(0.17,0.2,2.6,8);
@@ -9816,6 +10388,10 @@ let faroHaz=null,faroLampara=null;
       norays.setMatrixAt(i,m4);
     }
     norays.castShadow=true;puertoGrupo.add(norays);
+    for(let i=0;i<8;i++)
+      colisionCirculo(P.x+(i%2?1:-1)*(anchoMuelle/2-0.65),
+        MUELLE.zMin+6+Math.floor(i/2)*15,0.34,
+        {yMin:MUELLE.deckY-0.05,yMax:MUELLE.deckY+0.68});
   }
   // Redes tendidas y cajas de pescado sobre el muelle
   const matRed=new THREE.MeshStandardMaterial({color:0x8a9a7a,roughness:1,
@@ -9828,6 +10404,8 @@ let faroHaz=null,faroLampara=null;
     red.rotation.y=Math.PI/2;puertoGrupo.add(red);
     puertoGrupo.add(caja(MAT.tronco,0.12,2.3,0.12,P.x-3.6,MUELLE.deckY+1.15,MUELLE.zMin+10.4+i*17));
     puertoGrupo.add(caja(MAT.tronco,0.12,2.3,0.12,P.x-3.6,MUELLE.deckY+1.15,MUELLE.zMin+13.6+i*17));
+    colisionCaja(P.x-3.6,MUELLE.zMin+12+i*17,0.42,3.55,0,
+      {yMin:MUELLE.deckY-0.05,yMax:MUELLE.deckY+2.35});
   }
 
   // Barcos pesqueros diseñados en código, se mecen con las olas
@@ -9864,7 +10442,8 @@ let faroHaz=null,faroLampara=null;
     if(varado){b.rotation.z=0.17;b.rotation.x=0.06;}
     puertoGrupo.add(b);
     barcosPuerto.push({grupo:b,yBase:b.position.y,fase:barcosPuerto.length*1.9,varado,rotY});
-    if(varado)colisionadores.push({x,z,r:3.4});
+    colisionCaja(x,z,8.65,3.75,rotY,
+      {yMin:-0.4,yMax:varado?4.4:4.15});
     return b;
   }
   barco(P.x+10.5,P.z+40,0.35,0x2e6b8a);
@@ -9883,7 +10462,7 @@ let faroHaz=null,faroLampara=null;
     cartel.scale.set(1.9,1.35,1);cartel.position.set(0,6.1,5.9);lonja.add(cartel);
     lonja.position.set(P.x-19,0,P.z-7);lonja.rotation.y=0.32;
     puertoGrupo.add(lonja);
-    colisionadores.push({x:P.x-19,z:P.z-7,r:7.2});
+    colisionCaja(P.x-19,P.z-7,17.3,11.35,0.32,{yMin:-0.3,yMax:5.45});
   }
   // Puestos de mercado con toldos de colores
   const coloresToldo=[0xe85a4a,0x2e8a7a,0xf2c14e];
@@ -9902,7 +10481,7 @@ let faroHaz=null,faroLampara=null;
     const px=P.x-8+i*8.5,pz=P.z-17+(i%2)*2.5;
     puesto.position.set(px,0,pz);puesto.rotation.y=0.15-i*0.22;
     puertoGrupo.add(puesto);
-    colisionadores.push({x:px,z:pz,r:1.9});
+    colisionCaja(px,pz,3.85,2.0,puesto.rotation.y,{yMin:-0.2,yMax:2.75});
   }
   // Contenedores de chapa corrugada apilados
   const contenedores=[
@@ -9915,7 +10494,7 @@ let faroHaz=null,faroLampara=null;
     const puertaC=caja(matChapa(color),0.14,2.3,2.2,
       cx+Math.cos(rot)*3.08,1.3+y,cz-Math.sin(rot)*3.08);
     puertaC.rotation.y=rot;puertoGrupo.add(puertaC);
-    if(y===0)colisionadores.push({x:cx,z:cz,r:3.1});
+    if(y===0)colisionCaja(cx,cz,6.35,2.68,rot,{yMin:-0.2,yMax:2.78});
   }
   // Grúa pórtico oxidada con contenedor colgando
   {
@@ -9923,8 +10502,10 @@ let faroHaz=null,faroLampara=null;
     const matGrua=matChapa(0xc46a2a);
     for(const dx of[-5.5,5.5])for(const dz of[-2.2,2.2]){
       grua.add(caja(matGrua,0.55,11,0.55,dx,5.5,dz));
-      colisionadores.push({x:P.x+21+dx,z:P.z+7+dz,r:0.85});
+      colisionCirculoLocal(P.x+21,P.z+7,-0.28,dx,dz,0.48,{yMin:-0.2,yMax:11.2});
     }
+    colisionCajaLocal(P.x+21,P.z+7,-0.28,-1.2,0,5.85,2.6,
+      {yMin:2.85,yMax:5.65});
     grua.add(caja(matGrua,13.5,0.8,0.7,0,11.2,-2.2));
     grua.add(caja(matGrua,13.5,0.8,0.7,0,11.2,2.2));
     grua.add(caja(matGrua,0.7,0.7,5.4,-5.5,11.2,0));
@@ -9969,7 +10550,7 @@ let faroHaz=null,faroLampara=null;
     faro.add(faroHaz);
     faro.position.set(P.x-15,0,P.z+34);
     puertoGrupo.add(faro);
-    colisionadores.push({x:P.x-15,z:P.z+34,r:2.3});
+    colisionCirculo(P.x-15,P.z+34,2.55,{yMin:-0.4,yMax:14.9});
   }
   // Gaviotas sobre el muelle (solo Media/Alta, animadas solo cerca)
   for(let i=0;i<6;i++){
@@ -10008,6 +10589,7 @@ let faroHaz=null,faroLampara=null;
     fogon.add(caja(MAT.madera,1.9,0.12,0.5,1.7,0.48,0.4));          // banco
     fogon.position.set(P.x-10,0,P.z+7);
     puertoGrupo.add(fogon);
+    colisionCirculo(P.x-10,P.z+7,1.02,{yMin:-0.2,yMax:1.6});
     hoguerasSaqueadores.push({x:P.x-10,z:P.z+7,llama,luz:{intensity:0},encendida:true});
   }
   registrarInteractuable('cocina',P.x-10,P.z+7,'Cocinar en el fogón del puerto 🍳',{radio:3.8});
@@ -10263,6 +10845,7 @@ function actualizarTorreta(dt,tiempo){
   if(!asentamiento||!asentamiento.torreta)return;
   const activa=asentamiento.muros>=2;
   asentamiento.torreta.visible=activa;
+  if(asentamiento.colTorreta)asentamiento.colTorreta.activo=activa;
   if(!activa||modoRed==='invitado')return;
   let objetivo=null,distObjetivo=40;
   for(const zombi of zombis){
@@ -10460,6 +11043,7 @@ function sitioLibreDetalle(x,z,margenEdificio=9){
     const h=alturaTerreno(x,z),escala=aleatorio(0.7,1.4);
     tocones.push(matrizDetalle(x,h+0.28*escala,z,escala,aleatorio(0,6)));
     anillos.push(matrizDetalle(x,h+0.57*escala,z,escala,0,0,1));
+    if(escala>=0.95)colisionCirculo(x,z,0.58*escala,{yMin:h-0.1,yMax:h+0.62*escala});
     for(let s=0;s<3;s++){
       const sx=x+aleatorio(-0.8,0.8),sz=z+aleatorio(-0.8,0.8);
       tallosSeta.push(matrizDetalle(sx,alturaTerreno(sx,sz)+0.1,sz,aleatorio(0.7,1.3)));
@@ -10506,7 +11090,7 @@ function sitioLibreDetalle(x,z,margenEdificio=9){
         h+3.1*escala+Math.sin(elev)*1.55*escala,
         z+Math.sin(a)*r*Math.cos(elev),escala));
     }
-    colisionadores.push({x,z,r:0.5});
+    colisionCirculo(x,z,0.3+0.24*escala,{yMin:h-0.2,yMax:h+2.5*escala});
   }
   instanciarDetalle(new THREE.CylinderGeometry(0.17,0.3,2.3,7),MAT.tronco,troncosFrutal);
   instanciarDetalle(new THREE.IcosahedronGeometry(1.95,1),
@@ -10524,13 +11108,14 @@ function sitioLibreDetalle(x,z,margenEdificio=9){
     const h=alturaTerreno(x,z),escala=aleatorio(0.9,1.35);
     troncosSauce.push(matrizDetalle(x,h+1.5*escala,z,escala,a,aleatorio(-0.12,0.12)));
     cortinasSauce.push(matrizDetalle(x,h+3.6*escala,z,escala,a));
-    colisionadores.push({x,z,r:0.55});
+    colisionCirculo(x,z,0.34+0.26*escala,{yMin:h-0.2,yMax:h+3.2*escala});
   }
   for(let i=0;i<7;i++){
     const x=aleatorio(-240,180),z=aleatorio(252,272),h=alturaTerreno(x,z);
     const escala=aleatorio(0.85,1.2);
     troncosSauce.push(matrizDetalle(x,h+1.5*escala,z,escala,aleatorio(0,6)));
     cortinasSauce.push(matrizDetalle(x,h+3.6*escala,z,escala,aleatorio(0,6)));
+    colisionCirculo(x,z,0.34+0.26*escala,{yMin:h-0.2,yMax:h+3.2*escala});
   }
   instanciarDetalle(new THREE.CylinderGeometry(0.24,0.42,3,7),
     matDetalle(0x5f4a34,1),troncosSauce);
@@ -10765,8 +11350,13 @@ function crearFauna(tipo,x,z,opciones={}){
     tiempoMuerto:0,sueloY,alturaVuelo:opciones.alturaVuelo||0,
     centroX:opciones.centroX??x,centroZ:opciones.centroZ??z,
     embistiendoHasta:0,proximaEmbestida:0,ultimoGolpe:0,
-    radioImpacto:datos.radio,alturaImpacto:datos.altura};
-  animales.push(animal);return animal;
+    radioImpacto:datos.radio,alturaImpacto:datos.altura,
+    radioColision:tipo==='jabali'?0.5:tipo==='zorro'?0.36:tipo==='conejo'?0.26:0.24,
+    alturaColision:tipo==='jabali'?1.0:tipo==='zorro'?0.75:tipo==='conejo'?0.5:0.55};
+  animales.push(animal);
+  if(tipo!=='buho'&&tipo!=='murcielago')
+    resolverSolapesEntidad(animal,{y:alturaTerreno(x,z)});
+  return animal;
 }
 {
   const madrigueras=[[-178,-118],[-70,128],[96,-150],[150,118],[-238,160],[60,196]];
@@ -10958,7 +11548,7 @@ function contenedorArdiendo(x,z,rotY,color){
   for(let i=0;i<6;i++) // cajas quemadas alrededor
     g.add(caja(matDetalle(0x241c16,1),aleatorio(.5,.95),aleatorio(.4,.8),aleatorio(.5,.95),
       aleatorio(3.6,5.6),0.32,aleatorio(-2.4,2.4)));
-  colisionadores.push({x,z,r:3.1});
+  colisionCaja(x,z,6.35,2.68,rotY,{yMin:h-0.2,yMax:h+2.78});
   const boca={x:x+Math.cos(rotY)*3.4,z:z-Math.sin(rotY)*3.4};
   crearFuego(boca.x,h+0.15,boca.z,1.25,true);
   crearFuego(x+aleatorio(-1.6,1.6),h+2.55,z+aleatorio(-0.6,0.6),0.8,false);
@@ -10978,7 +11568,7 @@ function cocheArdiendo(x,z,rotY){
   }
   const puertaAbierta=caja(quemado,0.08,0.72,1.05,1.25,0.72,0.55);
   puertaAbierta.rotation.y=-0.9;g.add(puertaAbierta);
-  colisionadores.push({x,z,r:2.15});
+  colisionCaja(x,z,2.05,4.42,rotY,{yMin:h-0.2,yMax:h+1.55});
   crearFuego(x+Math.sin(rotY)*1.55,h+0.75,z+Math.cos(rotY)*1.55,0.95,true);
   return g;
 }
@@ -10997,7 +11587,7 @@ function cocheArdiendo(x,z,rotY){
       matDetalle(0x5a4632,.75,{metalness:.3}));
     bidon.position.set(x,h+0.53,z);bidon.castShadow=true;escena.add(bidon);
     crearFuego(x,h+1.02,z,0.55,false);
-    colisionadores.push({x,z,r:0.62});
+    colisionCirculo(x,z,0.56,{yMin:h-0.1,yMax:h+1.12});
   }
   detalleVivo.conteos.fuegos=detalleVivo.fuegos.length;
 }
@@ -11028,6 +11618,7 @@ function cocheArdiendo(x,z,rotY){
     const h=alturaTerreno(x,z),tumbado=Math.random()<0.28;
     bidones.push(matrizDetalle(x,h+(tumbado?0.44:0.53),z,1,aleatorio(0,6),
       tumbado?Math.PI/2:0));
+    colisionCirculo(x,z,tumbado?0.62:0.54,{yMin:h-0.1,yMax:h+1.1});
   }
   const mallaBidones=instanciarDetalle(new THREE.CylinderGeometry(0.42,0.42,1.05,12),
     matDetalle(0xffffff,.62,{metalness:.32}),bidones);
@@ -11184,6 +11775,7 @@ function cocheArdiendo(x,z,rotY){
     const luz=new THREE.PointLight(new THREE.Color(color),7,13,2);
     luz.position.set(0,3.4,1.2);g.add(luz);
     detalleVivo.neones.push({material,luz,fase:Math.random()*10,x,z});
+    colisionCajaLocal(x,z,rotY,0,0,3.25,0.42,{yMin:h-0.1,yMax:h+3.65});
   });
 
   for(let i=0;i<7;i++){
@@ -11208,7 +11800,7 @@ function cocheArdiendo(x,z,rotY){
     chispa.position.copy(extremo).y=0.35;g.add(chispa);
     detalleVivo.cables.push({grupo:g,chispa,x:x+6,z:z+1.4,fase:Math.random()*10,
       proxima:aleatorio(1,6)});
-    colisionadores.push({x,z,r:0.5});
+    colisionCirculo(x,z,0.34,{yMin:h-0.1,yMax:h+6.45});
   }
 
   for(let i=0;i<6;i++){
@@ -11235,7 +11827,7 @@ function cocheArdiendo(x,z,rotY){
       g.add(sprite);vapores.push(sprite);
     }
     detalleVivo.vapores.push({grupo:g,vapores,x,z,fase:Math.random()*10});
-    colisionadores.push({x,z,r:0.75});
+    colisionCirculo(x,z,0.58,{yMin:h-0.1,yMax:h+3.15});
   }
   detalleVivo.conteos.neones=detalleVivo.neones.length;
   detalleVivo.conteos.cables=detalleVivo.cables.length;
@@ -11576,12 +12168,17 @@ function actualizarPerroCompanero(animal,dt,tiempo){
   }else{
     // Sigue al dueño por el flanco, sin pegarse a sus piernas
     const anguloDueno=dueno===jugador?grupoJugador.rotation.y:(dueno.grupo?dueno.grupo.rotation.y:0);
-    const destino={
+    let destino={
       x:dueno.x+Math.sin(anguloDueno+2.55)*2.6,
       z:dueno.z+Math.cos(anguloDueno+2.55)*2.6};
+    if(!posicionLibre(destino.x,destino.z,animal.radioColision||0.36,
+        {y:alturaSuelo(destino.x,destino.z),altura:0.78}))
+      destino=buscarPosicionLibre(dueno.x,dueno.z,animal.radioColision||0.36,
+        {evitarAgua:true});
     const distDestino=distancia2D(animal,destino);
     if(distDueno>72){ // se quedó atrás (coche, puerta, caída): reaparece cerca
       animal.x=destino.x;animal.z=destino.z;
+      resolverSolapesEntidad(animal,{y:alturaSuelo(animal.x,animal.z)});
       estallar(animal.x,alturaTerreno(animal.x,animal.z)+0.7,animal.z,0xffc46b,12,1.6,1.2);
     }else if(distDestino>1.15){
       rumbo=Math.atan2(destino.x-animal.x,destino.z-animal.z);
@@ -11872,7 +12469,8 @@ for(const ed of edificiosTransitables){
     1.14,0.12,1.14,0,1.12,0));
   grupoCaja.position.set(wx,ed.sueloY,wz);grupoCaja.rotation.y=ed.rotY+0.18;
   escena.add(grupoCaja);
-  const colisionador={x:wx,z:wz,r:0.72};colisionadores.push(colisionador);
+  const colisionador=colisionCaja(wx,wz,1.18,1.18,ed.rotY+0.18,
+    {yMin:ed.sueloY-0.05,yMax:ed.sueloY+1.2});
   const entrada=registrarInteractuable('cajaMovible',wx,wz,'Empujar la caja 📦',
     {grupo:grupoCaja,edificio:ed,colisionador,rotY:ed.rotY+0.18,radio:3.1});
   cajasMovibles.push(entrada);
@@ -12443,7 +13041,10 @@ window.__juego={jugador,zombis,supervivientes,grupoJugador,vistaArma,armaVisual,
     danarPiezaConstruccion,interaccionConstruccion,ponerTroncoEnPieza,
     reconstruirInstanciasConstruccion,actualizarFantasma,estadoConstruccionRed},
   puerto:{grupo:puertoGrupo,barcos:barcosPuerto,gaviotas:gaviotasPuerto,
-    get haz(){return faroHaz;}},actualizarPuerto};
+    get haz(){return faroHaz;}},actualizarPuerto,
+  colisionadores,posicionLibre,buscarPosicionLibre,distanciaPuntoColisionador,
+  interpolarConColisiones,cochesColocados,alternarVehiculo,actualizarVehiculo,
+  get vehiculoActual(){return vehiculoActual;},PUENTE_LAGO};
 const reloj=new THREE.Clock();
 let tiempoTotal=0;
 function bucle(){
@@ -12480,6 +13081,8 @@ function bucle(){
   }
   if(jugador.caido&&performance.now()/1000>jugador.caidoHasta){
     jugador.caido=false;jugador.x=SPAWN.x;jugador.z=SPAWN.z;jugador.vida=65;
+      jugador.y=alturaSuelo(jugador.x,jugador.z);
+      resolverSolapesEntidad(jugador,{radio:0.42,altura:1.76,y:jugador.y});
     jugador.hambre=Math.max(jugador.hambre,45);jugador.sed=Math.max(jugador.sed,45);
     grupoJugador.rotation.x=0;
     aviso('Nadie llegó a tiempo… despiertas junto al avión estrellado.',5);
@@ -12774,6 +13377,15 @@ function empezarPartida(mensaje){
   $('ayuda').style.display='none';
   $('hud').style.display='block';
   jugando=true;
+  resolverSolapesEntidad(jugador,{radio:0.42,altura:1.76,y:jugador.y});
+  jugador.y=alturaSuelo(jugador.x,jugador.z,jugador.y);
+  for(const z of zombis)resolverSolapesEntidad(z,{y:z.grupo.position.y});
+  for(const s of supervivientes)resolverSolapesEntidad(s,{y:s.grupo.position.y});
+  for(const a of animales)if(a.tipo!=='buho'&&a.tipo!=='murcielago')
+    resolverSolapesEntidad(a,{y:alturaTerreno(a.x,a.z)});
+  if(typeof saqueadores!=='undefined')
+    for(const sq of saqueadores)resolverSolapesEntidad(sq,
+      {radio:0.42,altura:1.76,y:sq.grupo.position.y});
   iniciarMusica();
   grupoJugador.position.set(jugador.x,jugador.y,jugador.z);
   camara.position.set(jugador.x+9,jugador.y+5,jugador.z+9);
