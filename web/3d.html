@@ -101,6 +101,11 @@
   .celdaInv .nombre{font-size:11px;letter-spacing:.6px;color:#cfc7b4;margin-top:3px;min-height:26px}
   .celdaInv .cantidad{font-size:19px;color:#ffd98a}
   .celdaInv .peso{font-size:10.5px;color:#a99f88}
+  .celdaInv button{margin-top:7px;cursor:pointer;background:linear-gradient(180deg,#5a7a44,#3d5a2e);
+    color:#f2ecd8;border:1px solid #c9a86a;border-radius:8px;padding:5px 12px;font-family:inherit;font-size:12.5px}
+  .celdaInv button:disabled{opacity:.38;cursor:default}
+  #btnCerrarMochila{margin-top:14px;cursor:pointer;background:linear-gradient(180deg,rgba(52,64,40,.95),rgba(30,40,24,.95));
+    color:#f2ecd8;border:1px solid #c9a86a;border-radius:10px;padding:10px 26px;font-family:inherit;letter-spacing:2px}
   #finPartida{position:fixed;inset:0;z-index:48;display:none;flex-direction:column;align-items:center;justify-content:center;
     text-align:center;padding:30px;background:radial-gradient(ellipse at center,rgba(6,10,8,.35),rgba(4,6,5,.92) 78%)}
   #finPartida h2{font-family:Georgia,serif;font-weight:400;font-size:clamp(40px,8vw,84px);letter-spacing:10px;text-shadow:0 8px 44px #000}
@@ -199,7 +204,7 @@
   <div id="equipo"><h3>Equipo</h3><div id="listaEquipo"></div></div>
   <div id="mision"></div>
   <div id="reloj"><span id="hora">07:30</span><small id="dia">Día 1</small></div>
-  <div id="minimapaWrap"><canvas id="minimapa" width="308" height="308"></canvas><small>Valle · niebla</small></div>
+  <div id="minimapaWrap"><canvas id="minimapa" width="308" height="308"></canvas><small>Isla Amanecer · niebla</small></div>
   <div id="perroAviso">🐕 Toby ladra: infectado cerca</div>
   <div id="estado">
     <div class="barra"><span>♥ Vida</span><div class="fondo"><div class="relleno" id="bVida" style="width:100%"></div></div></div>
@@ -227,7 +232,7 @@
   <table id="tablaInventario"></table>
   <div id="pesoFondo"><div id="pesoRelleno"></div></div>
   <p id="pesoTexto" style="font-size:13px;color:#a99f88"></p>
-  <p class="cerrar">Pulsa I o Tab para cerrar · R recargar · Q botiquín · Y beber · C venda · X munición · G antorcha · Z trampa · M mapa · H coche</p>
+  <p class="cerrar">I / Tab / Esc para cerrar · clic en «Usar» o Q botiquín · Y beber · E comer · R recargar</p><button id="btnCerrarMochila">Cerrar mochila</button>
 </div>
 
 <div class="panel" id="diario">
@@ -237,16 +242,16 @@
 </div>
 
 <div id="mapaPanel">
-  <h2>MAPA DEL VALLE</h2>
+  <h2>MAPA DE LA ISLA</h2>
   <canvas id="mapaCanvas" width="520" height="520"></canvas>
-  <p style="font-size:12.5px;color:#a99f88;margin-top:10px;letter-spacing:1px">Sin marcador de tu hijo: solo pueblos, carretera, playa y tu posición · Pulsa M para cerrar</p>
+  <p style="font-size:12.5px;color:#a99f88;margin-top:10px;letter-spacing:1px">Sin marcador de tu hijo: solo la isla, pueblos, carretera, costa y tu posición · Pulsa M para cerrar</p>
 </div>
 
 <div id="ayuda">
   <h2>CÓMO JUGAR</h2>
   <table>
     <tr><td>W A S D</td><td>Moverse · Shift correr · Espacio saltar</td></tr>
-    <tr><td>Ratón</td><td>Cámara en tercera persona (clic para capturar)</td></tr>
+    <tr><td>Ratón · V</td><td>Cámara (clic para capturar) · V cambia primera / tercera persona</td></tr>
     <tr><td>Clic izquierdo</td><td>Disparar / golpear — el ruido atrae zombis</td></tr>
     <tr><td>Clic derecho (mantener)</td><td>Apuntar al hombro: más precisión, caminas despacio</td></tr>
     <tr><td>Ctrl / C</td><td>Agacharse: te ven menos los infectados</td></tr>
@@ -257,9 +262,9 @@
     <tr><td>E / F</td><td>Coger, saquear, talar, reclutar supervivientes</td></tr>
     <tr><td>I / Tab · J</td><td>Mochila (límite de peso) / diario</td></tr>
     <tr><td>R · Q · Y</td><td>Recargar · botiquín · beber (comer: E sin botín cerca)</td></tr>
-    <tr><td>B · T · V</td><td>Crear asentamiento · huerto · mejorar muros</td></tr>
+    <tr><td>B · T · U</td><td>Crear asentamiento · huerto · mejorar muros</td></tr>
     <tr><td>C · X · G · Z</td><td>Craftear venda · munición · antorcha · trampa de pinchos</td></tr>
-    <tr><td>M</td><td>Mapa del valle (sin marcador de tu hijo)</td></tr>
+    <tr><td>M</td><td>Mapa de la isla (sin marcador de tu hijo)</td></tr>
     <tr><td>H</td><td>Subir / bajar de un coche (consume combustible)</td></tr>
     <tr><td>Enter · P</td><td>Chat con tu equipo · marcar un punto para tus compañeros</td></tr>
     <tr><td>🐕 Perro</td><td>Acércate agachado a un perro y pulsa E / F para adoptarlo: te sigue, ladra si hay infectados cerca y muerde al que se acerque. Junto a él, E / F lo alimenta o lo acaricia</td></tr>
@@ -267,15 +272,15 @@
     <tr><td>En el mundo</td><td>Caza ciervos, pesca en el lago, mejora armas en mesas de trabajo y cuidado con los campamentos de saqueadores</td></tr>
     <tr><td>⚓ Puerto de la Sal</td><td>Al suroeste, en la costa: muelle, barcos, lonja y faro. Pesca desde el muelle y cocina el pescado en los fogones 🍳 (también junto a hogueras y en tu asentamiento): la comida cocinada llena mucho más</td></tr>
   </table>
-  <p style="margin-top:18px;line-height:1.7;font-size:14.5px">Tu avión se ha estrellado. Tu hijo ha desaparecido en algún lugar de este valle infectado, sin ninguna indicación de por dónde ir. Explora los pueblos, saquea recursos, rescata supervivientes, levanta un asentamiento donde quieras y sobrevive a las noches. De noche los infectados son más rápidos… y ven tus luces.</p>
+  <p style="margin-top:18px;line-height:1.7;font-size:14.5px">Tu avión se ha estrellado. Tu hijo ha desaparecido en algún lugar de esta isla infectada, sin ninguna indicación de por dónde ir. Explora los pueblos, saquea recursos, rescata supervivientes, levanta un asentamiento donde quieras y sobrevive a las noches. De noche los infectados son más rápidos… y ven tus luces.</p>
   <div class="botones" style="justify-content:center"><button class="secundario" id="btnCerrarAyuda">Volver</button></div>
 </div>
 
 <div id="titulo">
-  <div class="pre">Supervivencia · Tercera persona · Versión 3D</div>
+  <div class="pre">Supervivencia · Isla infectada · Primera / tercera persona</div>
   <h1>TIERRA <em>MUERTA</em></h1>
   <div class="sub">Se estrelló el avión. Tu hijo desapareció en un valle tomado por los infectados.
-  Sin mapa. Sin marcador. Solo tú, tres pueblos y la noche que se acerca.</div>
+  Sin mapa. Sin marcador. Solo tú, una isla de bosque denso, pueblos y la noche que se acerca.</div>
   <div class="botones">
     <button id="btnJugar">▶ Jugar solo</button>
     <button class="secundario" id="btnContinuar" style="display:none">Continuar partida</button>
@@ -315,6 +320,8 @@
   <div class="ajusteFila"><span>Sensibilidad del ratón</span><input type="range" id="ajSensibilidad" min="20" max="250" value="100"></div>
   <div class="ajusteFila"><span>Calidad gráfica</span><select id="ajGraficos">
     <option value="baja">Baja</option><option value="media">Media</option><option value="alta">Alta</option></select></div>
+  <div class="ajusteFila"><span>Vista (tecla V)</span><select id="ajVista">
+    <option value="tercera">Tercera persona</option><option value="primera">Primera persona</option></select></div>
   <div class="ajusteSeccion">Teclas — clic y pulsa la nueva</div>
   <div id="listaTeclas"></div>
   <div class="botones">
@@ -365,14 +372,16 @@ function semillaRuido(x,z){const s=Math.sin(x*12.9898+z*78.233)*43758.5453;retur
 const TECLAS_DEFECTO={adelante:'KeyW',atras:'KeyS',izquierda:'KeyA',derecha:'KeyD',
   correr:'ShiftLeft',saltar:'Space',interactuar:'KeyF',mochila:'KeyI',recargar:'KeyR',
   mapa:'KeyM',diario:'KeyJ',botiquin:'KeyQ',beber:'KeyY',construir:'KeyB',huerto:'KeyT',
-  muros:'KeyV',vehiculo:'KeyH',silencio:'KeyN',agacharse:'ControlLeft',linterna:'KeyL'};
+  muros:'KeyU',vista:'KeyV',vehiculo:'KeyH',silencio:'KeyN',agacharse:'ControlLeft',linterna:'KeyL'};
 const NOMBRES_ACCION={adelante:'Avanzar',atras:'Retroceder',izquierda:'Izquierda',derecha:'Derecha',
   correr:'Correr',saltar:'Saltar',interactuar:'Coger / interactuar',mochila:'Mochila',
   recargar:'Recargar',mapa:'Mapa',diario:'Diario',botiquin:'Botiquín',beber:'Beber',
-  construir:'Crear asentamiento',huerto:'Huerto',muros:'Mejorar muros',vehiculo:'Coche',silencio:'Silencio',agacharse:'Agacharse',linterna:'Linterna'};
-let ajustes={volumen:0.8,efectos:0.9,ambiente:0.7,sensibilidad:1,graficos:'alta',teclas:{...TECLAS_DEFECTO}};
+  construir:'Crear asentamiento',huerto:'Huerto',muros:'Mejorar muros',vista:'Primera / tercera persona',vehiculo:'Coche',silencio:'Silencio',agacharse:'Agacharse',linterna:'Linterna'};
+let ajustes={volumen:0.8,efectos:0.9,ambiente:0.7,sensibilidad:1,graficos:'alta',vista:'tercera',teclas:{...TECLAS_DEFECTO}};
 try{const guardados=JSON.parse(localStorage.getItem('tierra-muerta-ajustes')||'null');
-  if(guardados)ajustes={...ajustes,...guardados,teclas:{...TECLAS_DEFECTO,...(guardados.teclas||{})}};}catch(e){}
+  if(guardados){ajustes={...ajustes,...guardados,teclas:{...TECLAS_DEFECTO,...(guardados.teclas||{})}};
+    // Migración: V era «mejorar muros» y ahora cambia la vista; muros pasa a U
+    if(guardados.teclas&&guardados.teclas.muros==='KeyV'&&!guardados.teclas.vista)ajustes.teclas.muros='KeyU';}}catch(e){}
 function guardarAjustes(){try{localStorage.setItem('tierra-muerta-ajustes',JSON.stringify(ajustes));}catch(e){}}
 let enPausa=false,esperandoTecla=null;
 function nombreTecla(codigo){return codigo.replace('Key','').replace('Digit','').replace('ShiftLeft','Shift').replace('ControlLeft','Ctrl').replace('Space','Espacio');}
@@ -380,16 +389,24 @@ function nombreTecla(codigo){return codigo.replace('Key','').replace('Digit','')
 // ---------- Mundo: dimensiones y relieve ----------
 const TAM=640;                       // lado del mapa en metros
 const PUEBLOS=[
-  {nombre:'Villa Esperanza',x:-150,z:-55,radio:62,edificios:11,nivel:1},
-  {nombre:'San Roque',x:30,z:75,radio:70,edificios:13,nivel:2},
-  {nombre:'Ciudad Muerta',x:195,z:-70,radio:85,edificios:17,nivel:3}
+  {nombre:'Periferia Oeste',x:-150,z:-55,radio:62,edificios:11,nivel:1},
+  {nombre:'Ciudad Portuaria',x:30,z:75,radio:70,edificios:13,nivel:2},
+  {nombre:'Instalaciones Militares',x:195,z:-70,radio:85,edificios:17,nivel:3}
 ];
-const SPAWN={x:-248,z:26};
+const ZONAS_ISLA=[
+  {nombre:'Periferia urbana',x:-170,z:-60,radio:105,dificultad:'baja',color:'rgba(120,200,110,.16)'},
+  {nombre:'Ciudad portuaria',x:-30,z:150,radio:135,dificultad:'media',color:'rgba(240,210,110,.16)'},
+  {nombre:'Bosque salvaje',x:-10,z:-20,radio:150,dificultad:'media',color:'rgba(90,160,90,.13)'},
+  {nombre:'Montaña Sagrada',x:70,z:-195,radio:105,dificultad:'alta',color:'rgba(240,150,90,.17)'},
+  {nombre:'Instalaciones militares',x:205,z:-60,radio:100,dificultad:'muy alta',color:'rgba(235,90,80,.18)'},
+  {nombre:'Pantanos',x:185,z:175,radio:95,dificultad:'alta',color:'rgba(110,190,170,.17)'}
+];
+const SPAWN={x:-228,z:26};
 const PUERTO={x:-178,z:232};        // Puerto de la Sal, costa suroeste
 const MUELLE={xMin:-182.4,xMax:-173.6,zMin:236,zMax:293,deckY:1.18};
 function enPuerto(x,z){return Math.hypot(x-PUERTO.x,z-PUERTO.z)<47
   ||(x>MUELLE.xMin-4&&x<MUELLE.xMax+4&&z>MUELLE.zMin-4&&z<MUELLE.zMax+4);}
-const ZONAS_CUEVA=[{x:248,z:96,rotY:0},{x:-236,z:-196,rotY:-Math.PI*0.75}];
+const ZONAS_CUEVA=[{x:232,z:82,rotY:0},{x:-205,z:-168,rotY:-Math.PI*0.75},{x:168,z:196,rotY:Math.PI*0.82}];
 function enZonaCueva(x,z){
   for(const c of ZONAS_CUEVA){
     const dx=x-c.x,dz=z-c.z,cos=Math.cos(c.rotY),sen=Math.sin(c.rotY);
@@ -398,24 +415,52 @@ function enZonaCueva(x,z){
   }
   return false;
 }
-const HIJO_POS={x:258,z:215};        // muy lejos, sin marcador
+const HIJO_POS={x:212,z:158};        // muy lejos, sin marcador
+// Isla gigante estilo Sons of the Forest: elipse irregular rodeada de mar.
+// dIsla<1 es tierra; la costa cae bajo el agua (y=0.4) y limita de forma natural.
+const ISLA={rx:306,rz:293,nivelMar:0.4};
+function dIsla(x,z){
+  const ang=Math.atan2(z/ISLA.rz,x/ISLA.rx);
+  const irregular=1+Math.sin(ang*3+1.3)*0.045+Math.sin(ang*5-0.6)*0.032+Math.sin(ang*9+2.1)*0.016;
+  return Math.hypot(x/(ISLA.rx*irregular),z/(ISLA.rz*irregular));
+}
+const PICOS=[ // montañas con altura real, lejos de pueblos y carretera
+  {x:-38,z:-196,h:44,r:96},{x:118,z:-172,h:52,r:104},{x:238,z:6,h:38,r:82},
+  {x:-238,z:-96,h:34,r:78},{x:36,z:196,h:30,r:88},{x:-118,z:150,h:24,r:74},
+  {x:168,z:118,h:26,r:76},{x:-196,z:-196,h:30,r:72}];
+function suave01(v){v=limitar(v,0,1);return v*v*(3-2*v);}
 function alturaTerreno(x,z){
-  let h=Math.sin(x*0.012)*Math.cos(z*0.014)*7+Math.sin(x*0.03+z*0.02)*2.4+Math.cos(z*0.045)*1.2;
-  // Aplanar cerca de la carretera (z=0) y de los pueblos
-  const cercaCarretera=limitar(Math.abs(z)/46,0,1);
-  let factor=cercaCarretera;
-  for(const p of PUEBLOS){
-    const d=Math.hypot(x-p.x,z-p.z);
-    factor=Math.min(factor,limitar((d-p.radio*0.75)/(p.radio*0.8),0,1));
+  const d=dIsla(x,z);
+  // Perfil de isla: meseta interior, ladera a la playa y fondo marino
+  let base;
+  if(d<0.7)base=7.2;
+  else if(d<0.9)base=7.2-(d-0.7)/0.2*4.6;          // 7.2 -> 2.6
+  else if(d<0.985)base=2.6-(d-0.9)/0.085*2.0;      // 2.6 -> 0.6 playa
+  else base=0.6-(d-0.985)*46;                       // cae bajo el mar
+  if(d>=1.12)base=-7.5;
+  // Colinas y crestas interiores (ruido ridged barato, determinista)
+  let h=Math.sin(x*0.012)*Math.cos(z*0.014)*5.2+Math.sin(x*0.03+z*0.02)*1.9+Math.cos(z*0.045)*0.9;
+  const cresta=1-Math.abs(Math.sin(x*0.008+z*0.011+Math.sin(z*0.017)*1.7));
+  h+=cresta*cresta*5.5*suave01((0.92-d)/0.35);
+  // Montañas gaussianas
+  let montana=0;
+  for(const pico of PICOS){
+    const dd=Math.hypot(x-pico.x,z-pico.z)/pico.r;
+    if(dd<1.6)montana+=pico.h*Math.exp(-dd*dd*2.1);
   }
-  const dSpawn=Math.hypot(x-SPAWN.x,z-SPAWN.z);
-  factor=Math.min(factor,limitar(dSpawn/55,0,1));
-  const dPuerto=Math.hypot(x-PUERTO.x,z-PUERTO.z);
-  factor=Math.min(factor,limitar((dPuerto-40)/48,0,1)); // explanada del puerto plana
-  // Bordes del mapa: montañas que cierran el valle
-  const borde=Math.max(Math.abs(x),Math.abs(z));
-  const montana=borde>262?Math.pow((borde-262)/58,2)*46:0;
-  return h*factor+montana;
+  // Aplanar cerca de carretera, pueblos, spawn, puerto, lago y cuevas
+  let factor=limitar(Math.abs(z)/46,0,1);
+  for(const p of PUEBLOS){
+    const dd=Math.hypot(x-p.x,z-p.z);
+    factor=Math.min(factor,limitar((dd-p.radio*0.75)/(p.radio*0.8),0,1));
+  }
+  factor=Math.min(factor,limitar(Math.hypot(x-SPAWN.x,z-SPAWN.z)/55,0,1));
+  factor=Math.min(factor,limitar((Math.hypot(x-PUERTO.x,z-PUERTO.z)-40)/48,0,1));
+  factor=Math.min(factor,limitar((Math.hypot(x+196,z-96)-24)/42,0,1)); // lago
+  for(const c of ZONAS_CUEVA)
+    factor=Math.min(factor,limitar((Math.hypot(x-c.x,z-c.z)-16)/46,0,1));
+  const tierra=suave01((1.0-d)/0.16);
+  return base+(h+montana)*factor*tierra;
 }
 
 // ---------- Render, escena, cámara ----------
@@ -475,8 +520,8 @@ escena.add(estrellas);
 const sol=new THREE.DirectionalLight(0xfff2d8,2.6);
 sol.castShadow=true;
 sol.shadow.mapSize.set(2048,2048);
-sol.shadow.camera.left=-78;sol.shadow.camera.right=78;
-sol.shadow.camera.top=78;sol.shadow.camera.bottom=-78;
+sol.shadow.camera.left=-64;sol.shadow.camera.right=64;
+sol.shadow.camera.top=64;sol.shadow.camera.bottom=-64;
 sol.shadow.camera.near=1;sol.shadow.camera.far=520;
 sol.shadow.bias=-0.00035;sol.shadow.normalBias=0.55;sol.shadow.radius=4;
 escena.add(sol);escena.add(sol.target);
@@ -496,9 +541,9 @@ function texturaCanvas(tam,dibujar,repX=1,repY=1){
   t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=16;
   return t;
 }
-const texHierba=texturaCanvas(256,(g,t)=>{
+const texHierba=texturaCanvas(512,(g,t)=>{
   g.fillStyle='#4d6b34';g.fillRect(0,0,t,t);
-  for(let i=0;i<5200;i++){const x=Math.random()*t,y=Math.random()*t;
+  for(let i=0;i<11000;i++){const x=Math.random()*t,y=Math.random()*t;
     g.fillStyle=['#55763a','#435e2c','#5f8140','#6b8a45','#3c5527'][entero(0,4)];
     g.fillRect(x,y,2,entero(3,7));}
   for(let i=0;i<26;i++){g.fillStyle='rgba(90,74,50,.35)';
@@ -611,7 +656,7 @@ function caja(mat,ancho,alto,fondo,x=0,y=0,z=0){
 }
 // ---------- Terreno y carretera ----------
 {
-  const geo=new THREE.PlaneGeometry(TAM,TAM,150,150);
+  const geo=new THREE.PlaneGeometry(TAM,TAM,172,172);
   geo.rotateX(-Math.PI/2);
   const pos=geo.attributes.position;
   const colores=[];
@@ -629,9 +674,13 @@ function caja(mat,ancho,alto,fondo,x=0,y=0,z=0){
     if(Math.abs(z)<11)c.lerp(new THREE.Color(0xa8946e),0.42); // tierra junto a la carretera
     for(const p of PUEBLOS)
       if(Math.hypot(x-p.x,z-p.z)<p.radio*0.72)c.lerp(new THREE.Color(0xb7a37c),0.38);
-    if(z>252)c.lerp(new THREE.Color(0xe6d3a0),limitar((z-252)/34,0,1)); // arena
-    if(h>15)c.lerp(cRoca,limitar((h-15)/15,0,1));
-    if(h>33)c.lerp(cNieve,limitar((h-33)/14,0,1));
+    const pendiente=Math.abs(alturaTerreno(x+3,z)-h)+Math.abs(alturaTerreno(x,z+3)-h);
+    if(h<2.4)c.lerp(new THREE.Color(0xe6d3a0),limitar((2.4-h)/1.8,0,1)); // playa todo alrededor
+    if(h<0.75)c.lerp(new THREE.Color(0xb49a6e),0.55);                    // arena mojada
+    if(h<-1.5)c.lerp(new THREE.Color(0x4a5a4a),0.7);                     // fondo marino
+    if(pendiente>1.5)c.lerp(cRoca,limitar((pendiente-1.5)/2.6,0,0.85));  // acantilados
+    if(h>16)c.lerp(cRoca,limitar((h-16)/16,0,1));
+    if(h>36)c.lerp(cNieve,limitar((h-36)/15,0,1));
     colores.push(c.r,c.g,c.b);
   }
   geo.setAttribute('color',new THREE.Float32BufferAttribute(colores,3));
@@ -641,25 +690,35 @@ function caja(mat,ancho,alto,fondo,x=0,y=0,z=0){
   terreno.receiveShadow=true;escena.add(terreno);
 
   // Carretera principal este-oeste con líneas y arcenes
-  const carretera=new THREE.Mesh(new THREE.PlaneGeometry(TAM,11),MAT.asfalto);
-  carretera.rotation.x=-Math.PI/2;carretera.position.y=0.06;
+  const geoCarretera=new THREE.PlaneGeometry(596,11,140,1);geoCarretera.rotateX(-Math.PI/2);
+  {const pc=geoCarretera.attributes.position;
+   for(let i=0;i<pc.count;i++)pc.setY(i,alturaTerreno(pc.getX(i),pc.getZ(i))+0.07);
+   geoCarretera.computeVertexNormals();}
+  const carretera=new THREE.Mesh(geoCarretera,MAT.asfalto);
   carretera.receiveShadow=true;escena.add(carretera);
   const matLinea=new THREE.MeshStandardMaterial({color:0xe8e4d2,roughness:.8});
   const geoLinea=new THREE.BoxGeometry(4.4,0.04,0.32);
   const lineas=new THREE.InstancedMesh(geoLinea,matLinea,72);
   const m4=new THREE.Matrix4();
-  for(let i=0;i<72;i++){m4.makeTranslation(-TAM/2+6+i*8.9,0.1,0);lineas.setMatrixAt(i,m4);}
+  for(let i=0;i<72;i++){const lx=-TAM/2+6+i*8.9;m4.makeTranslation(lx,alturaTerreno(lx,0)+0.12,0);lineas.setMatrixAt(i,m4);}
   escena.add(lineas);
   for(const lado of[-5.1,5.1]){
-    const arcen=new THREE.Mesh(new THREE.BoxGeometry(TAM,0.05,0.28),matLinea);
-    arcen.position.set(0,0.09,lado);escena.add(arcen);
+    const geoArcen=new THREE.PlaneGeometry(596,0.3,110,1);geoArcen.rotateX(-Math.PI/2);
+    const pa=geoArcen.attributes.position;
+    for(let i=0;i<pa.count;i++)pa.setY(i,alturaTerreno(pa.getX(i),lado)+0.1);
+    const arcen=new THREE.Mesh(geoArcen,matLinea);
+    arcen.position.z=lado;escena.add(arcen);
   }
   // Calles secundarias hacia cada pueblo
   for(const p of PUEBLOS){
     const largo=Math.abs(p.z)+26;
-    const calle=new THREE.Mesh(new THREE.PlaneGeometry(8,largo),MAT.asfalto);
-    calle.rotation.x=-Math.PI/2;
-    calle.position.set(p.x,0.05,p.z/2+(p.z>0?6:-6));
+    const geoCalle=new THREE.PlaneGeometry(8,largo,1,36);geoCalle.rotateX(-Math.PI/2);
+    const cz=p.z/2+(p.z>0?6:-6),pcal=geoCalle.attributes.position;
+    for(let i=0;i<pcal.count;i++)
+      pcal.setY(i,alturaTerreno(p.x+pcal.getX(i),cz+pcal.getZ(i))+0.06);
+    geoCalle.computeVertexNormals();
+    const calle=new THREE.Mesh(geoCalle,MAT.asfalto);
+    calle.position.set(p.x,0,cz);
     calle.receiveShadow=true;escena.add(calle);
   }
 }
@@ -780,7 +839,7 @@ function edificio(x,z,rotY,tipo){
   grupo.add(caja(MAT.hormigon,3,0.28,1.5,0,0.14,fondo/2+0.8));
   // Rótulos y detalles por tipo
   const rotulos={hospital:'HOSPITAL',comisaria:'POLICÍA',supermercado:'SUPERMERCADO',
-                 gasolinera:'GASOLINERA',fabrica:'FÁBRICA',bar:'BAR EL VALLE',farmacia:'FARMACIA'};
+                 gasolinera:'GASOLINERA',fabrica:'FÁBRICA',bar:'BAR AMANECER',farmacia:'FARMACIA'};
   if(rotulos[tipo]){
     const r=rotulo(rotulos[tipo],tipo==='hospital'?'#b3261e':'#20242a');
     r.position.set(0,alto-0.9,fondo/2+0.14);grupo.add(r);
@@ -998,16 +1057,17 @@ for(const pueblo of PUEBLOS){
   const matCebra=new THREE.MeshStandardMaterial({color:0xf2eee0,roughness:.85});
   for(let i=0;i<6;i++){
     const banda=new THREE.Mesh(new THREE.BoxGeometry(0.62,0.045,3.4),matCebra);
-    banda.position.set(pueblo.x-2.6+i*1.05,0.12,pueblo.z+(pueblo.z>0?-pueblo.radio*0.62:pueblo.radio*0.62));
+    const bz2=pueblo.z+(pueblo.z>0?-pueblo.radio*0.62:pueblo.radio*0.62);
+    banda.position.set(pueblo.x-2.6+i*1.05,alturaTerreno(pueblo.x,bz2)+0.12,bz2);
     banda.receiveShadow=true;escena.add(banda);
   }
   // Cartel de evacuación claro a la entrada
   const cartel=rotulo('EVACUACIÓN →','#ffffff','#2e7a4a');
   cartel.scale.setScalar(0.62);
-  cartel.position.set(pueblo.x+7,2.5,pueblo.z+(pueblo.z>0?-pueblo.radio*0.72:pueblo.radio*0.72));
+  cartel.position.set(pueblo.x+7,alturaTerreno(pueblo.x+7,pueblo.z)+2.5,pueblo.z+(pueblo.z>0?-pueblo.radio*0.72:pueblo.radio*0.72));
   escena.add(cartel);
   const posteCartel=new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.07,2.5,8),MAT.metal);
-  posteCartel.position.set(cartel.position.x,1.25,cartel.position.z);escena.add(posteCartel);
+  posteCartel.position.set(cartel.position.x,alturaTerreno(cartel.position.x,cartel.position.z)+1.25,cartel.position.z);escena.add(posteCartel);
   // Barricadas ordenadas de sacos y vallas en dos entradas
   for(const lado of[-1,1]){
     const bx=pueblo.x+lado*pueblo.radio*0.66,bz=pueblo.z+lado*8;
@@ -1023,7 +1083,7 @@ for(const pueblo of PUEBLOS){
 // Pocas luces dinámicas reales: una por pueblo y una en el spawn
 const lucesPueblo=PUEBLOS.map(p=>{
   const luz=new THREE.PointLight(0xffc98a,0,58,1.7);
-  luz.position.set(p.x,7,p.z);escena.add(luz);return luz;
+  luz.position.set(p.x,alturaTerreno(p.x,p.z)+7,p.z);escena.add(luz);return luz;
 });
 
 
@@ -1035,9 +1095,9 @@ const lucesPueblo=PUEBLOS.map(p=>{
   for(const lado of[-1,1]){
     for(let x=-310;x<310;x+=10.2){
       if(PUEBLOS.some(p=>Math.abs(x-p.x)<9&&Math.sign(p.z)===lado))continue; // cruces a pueblos
-      const acera=caja(matAcera,10,0.16,2.6,x+5,0.08,lado*7.1);
+      const acera=caja(matAcera,10,0.16,2.6,x+5,alturaTerreno(x+5,lado*7.1)+0.08,lado*7.1);
       acera.castShadow=false;escena.add(acera);
-      const bordillo=caja(matBordillo,10,0.22,0.32,x+5,0.11,lado*5.72);
+      const bordillo=caja(matBordillo,10,0.22,0.32,x+5,alturaTerreno(x+5,lado*5.72)+0.11,lado*5.72);
       bordillo.castShadow=false;escena.add(bordillo);
     }
   }
@@ -1048,7 +1108,8 @@ const lucesPueblo=PUEBLOS.map(p=>{
   const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),
         v=new THREE.Vector3(),s=new THREE.Vector3(1,1,1);
   for(let i=0;i<44;i++){
-    v.set(-300+i*14+aleatorio(-3,3),0.1,(i%2?3.6:-3.6)+aleatorio(-0.6,0.6));
+    const tx=-300+i*14+aleatorio(-3,3),tz=(i%2?3.6:-3.6)+aleatorio(-0.6,0.6);
+    v.set(tx,alturaTerreno(tx,tz)+0.1,tz);
     m4.compose(v,q,s);tapas.setMatrixAt(i,m4);
   }
   tapas.receiveShadow=true;escena.add(tapas);
@@ -1082,12 +1143,12 @@ const lucesPueblo=PUEBLOS.map(p=>{
   // Arbustos y flores silvestres por todo el valle
   const geoArbusto=new THREE.IcosahedronGeometry(0.75,1);
   const matArbusto=new THREE.MeshStandardMaterial({color:0x4d7a34,roughness:1,flatShading:true});
-  const arbustos=new THREE.InstancedMesh(geoArbusto,matArbusto,420);
+  const arbustos=new THREE.InstancedMesh(geoArbusto,matArbusto,760);
   let puestos=0,intentos=0;
-  while(puestos<420&&intentos<4200){
+  while(puestos<760&&intentos<9000){
     intentos++;
     const x=aleatorio(-315,315),z=aleatorio(-300,300);
-    if(Math.abs(z)<10)continue;
+    if(Math.abs(z)<10||dIsla(x,z)>0.95||alturaTerreno(x,z)<1.2)continue;
     if(PUEBLOS.some(p=>Math.hypot(x-p.x,z-p.z)<p.radio*0.8))continue;
     const esc=aleatorio(0.6,1.7);
     e.set(0,Math.random()*Math.PI*2,0);q.setFromEuler(e);
@@ -1099,9 +1160,10 @@ const lucesPueblo=PUEBLOS.map(p=>{
   const coloresFlor=[0xe85a7a,0xf2c14e,0xffffff,0xb58ae8];
   for(const color of coloresFlor){
     const flores=new THREE.InstancedMesh(geoFlor,
-      new THREE.MeshStandardMaterial({color,roughness:.8,flatShading:true}),130);
-    for(let i=0;i<130;i++){
-      const x=aleatorio(-300,300),z=aleatorio(-290,290);
+      new THREE.MeshStandardMaterial({color,roughness:.8,flatShading:true}),190);
+    for(let i=0;i<190;i++){
+      let x=aleatorio(-300,300),z=aleatorio(-290,290);
+      if(dIsla(x,z)>0.94){x*=0.72;z*=0.72;}
       const esc=aleatorio(0.8,1.6);s.set(esc,esc,esc);q.identity();
       v.set(x,alturaTerreno(x,z)+0.3,z);m4.compose(v,q,s);flores.setMatrixAt(i,m4);
     }
@@ -1150,7 +1212,7 @@ const lucesPueblo=PUEBLOS.map(p=>{
 // ---------- Bosque y rocas (instanciados) ----------
 const posicionesArboles=[];
 {
-  const N=2250;
+  const N=3300;
   const geoTronco=new THREE.CylinderGeometry(0.22,0.38,2.6,7);
   const geoPino=new THREE.ConeGeometry(2.1,6.4,8);
   const geoRoble=new THREE.IcosahedronGeometry(2.5,1);
@@ -1167,15 +1229,15 @@ const posicionesArboles=[];
     if(Math.abs(z)<11)continue;
     // Manchas de bosque cerrado y claros: densidad por ruido de zona
     const densidadZona=semillaRuido(Math.floor(x/48),Math.floor(z/48));
-    if(densidadZona<0.3&&Math.random()<0.74)continue;
+    if(densidadZona<0.22&&Math.random()<0.62)continue; // claros, pero bosque cerrado en el resto
     if(PUEBLOS.some(p=>Math.hypot(x-p.x,z-p.z)<p.radio*0.6))continue;
     // La naturaleza se come los pueblos: árboles entre las casas de la periferia
     if(PUEBLOS.some(p=>Math.hypot(x-p.x,z-p.z)<p.radio*1.05)&&Math.random()<0.68)continue;
     if(edificiosColocados.some(ed=>Math.hypot(x-ed.x,z-ed.z)<11))continue;
     if(enZonaCueva(x,z)||enPuerto(x,z))continue;
-    if(Math.hypot(x-SPAWN.x,z-SPAWN.z)<22)continue;
+    if(Math.hypot(x-SPAWN.x,z-SPAWN.z)<36)continue;
     if(Math.hypot(x-HIJO_POS.x,z-HIJO_POS.z)<14)continue;
-    const h=alturaTerreno(x,z);if(h>30)continue;
+    const h=alturaTerreno(x,z);if(h>34||h<1.5||dIsla(x,z)>0.94)continue;
     const escala=aleatorio(0.8,1.65);
     e.set(0,Math.random()*Math.PI*2,0);q.setFromEuler(e);
     v.set(x,h+1.3*escala,z);s.set(escala,escala,escala);
@@ -1197,10 +1259,11 @@ const posicionesArboles=[];
   window.__bosquePrimitivo=[troncos,pinos,robles];
 
   const geoRoca=new THREE.DodecahedronGeometry(1,0);
-  const rocas=new THREE.InstancedMesh(geoRoca,MAT.roca,260);
+  const rocas=new THREE.InstancedMesh(geoRoca,MAT.roca,460);
   rocas.castShadow=rocas.receiveShadow=true;
-  for(let i=0;i<260;i++){
-    const x=aleatorio(-TAM/2+10,TAM/2-10),z=aleatorio(-TAM/2+10,TAM/2-10);
+  for(let i=0;i<460;i++){
+    let x=aleatorio(-TAM/2+10,TAM/2-10),z=aleatorio(-TAM/2+10,TAM/2-10);
+    if(dIsla(x,z)>0.97){x*=0.68;z*=0.68;}
     const escala=enZonaCueva(x,z)?0:aleatorio(0.4,2.6);
     e.set(Math.random()*3,Math.random()*3,Math.random()*3);q.setFromEuler(e);
     v.set(x,alturaTerreno(x,z)+escala*0.3,z);s.set(escala,escala*0.75,escala);
@@ -1237,9 +1300,9 @@ function registrarVegDensa(malla){window.__vegDensa.push({malla,total:malla.coun
   const geoHelecho=new THREE.PlaneGeometry(1.5,1.05);geoHelecho.translate(0,0.5,0);
   const matHelecho=new THREE.MeshStandardMaterial({map:texHelecho,transparent:true,
     alphaTest:0.4,roughness:1,side:THREE.DoubleSide});
-  const helechos=new THREE.InstancedMesh(geoHelecho,matHelecho,3400);
+  const helechos=new THREE.InstancedMesh(geoHelecho,matHelecho,5800);
   let puestos=0,intentos=0;
-  while(puestos<3400&&intentos<34000){
+  while(puestos<5800&&intentos<58000){
     intentos++;
     // Mitad junto a árboles (sotobosque), mitad repartidos y en pueblos
     let x,z;
@@ -1247,10 +1310,10 @@ function registrarVegDensa(malla){window.__vegDensa.push({malla,total:malla.coun
       const a=posicionesArboles[entero(0,posicionesArboles.length-1)];
       x=a.x+aleatorio(-3.4,3.4);z=a.z+aleatorio(-3.4,3.4);
     }else{x=aleatorio(-315,315);z=aleatorio(-305,300);}
-    if(Math.abs(z)<7.5||z>272)continue;
+    if(Math.abs(z)<7.5||dIsla(x,z)>0.95)continue;
     if(edificiosColocados.some(ed=>Math.hypot(x-ed.x,z-ed.z)<Math.max(ed.ancho,ed.fondo)*0.8))continue;
     if(enZonaCueva(x,z)||enPuerto(x,z))continue;
-    const h=alturaTerreno(x,z);if(h>27)continue;
+    const h=alturaTerreno(x,z);if(h>30||h<1.1)continue;
     e.set(0,Math.random()*Math.PI,0);q.setFromEuler(e);
     const esc=aleatorio(0.75,1.8);s.set(esc,esc,esc);
     v.set(x,h,z);m4.compose(v,q,s);helechos.setMatrixAt(puestos++,m4);
@@ -1258,9 +1321,9 @@ function registrarVegDensa(malla){window.__vegDensa.push({malla,total:malla.coun
   helechos.count=puestos;registrarVegDensa(helechos);
   // Hierba alta en matas, también rompiendo aceras y calles de pueblo
   const geoHierbaAlta=new THREE.PlaneGeometry(1.25,1.15);geoHierbaAlta.translate(0,0.55,0);
-  const hierbaAlta=new THREE.InstancedMesh(geoHierbaAlta,matHelecho,2600);
+  const hierbaAlta=new THREE.InstancedMesh(geoHierbaAlta,matHelecho,4600);
   puestos=0;intentos=0;
-  while(puestos<2600&&intentos<26000){
+  while(puestos<4600&&intentos<46000){
     intentos++;
     let x,z;
     if(puestos%3===0){const p=PUEBLOS[entero(0,2)];const a=Math.random()*Math.PI*2,r=aleatorio(3,p.radio*1.05);
@@ -1269,7 +1332,7 @@ function registrarVegDensa(malla){window.__vegDensa.push({malla,total:malla.coun
     else{x=aleatorio(-315,315);z=aleatorio(-300,295);}
     if(edificiosColocados.some(ed=>Math.hypot(x-ed.x,z-ed.z)<Math.max(ed.ancho,ed.fondo)*0.8))continue;
     if(enZonaCueva(x,z)||enPuerto(x,z))continue;
-    const h=alturaTerreno(x,z);if(h>27)continue;
+    const h=alturaTerreno(x,z);if(h>30||(h<1.1&&Math.abs(z)>9))continue;
     e.set(0,Math.random()*Math.PI,0);q.setFromEuler(e);
     const esc=aleatorio(0.8,1.7);s.set(esc,esc*aleatorio(0.9,1.35),esc);
     v.set(x,h,z);m4.compose(v,q,s);hierbaAlta.setMatrixAt(puestos++,m4);
@@ -1278,15 +1341,15 @@ function registrarVegDensa(malla){window.__vegDensa.push({malla,total:malla.coun
   // Arbustos grandes extra, también dentro de los pueblos
   const geoArbusto2=new THREE.IcosahedronGeometry(0.95,1);
   const matArbusto2=new THREE.MeshStandardMaterial({color:0x466f30,roughness:1,flatShading:true});
-  const arbustos2=new THREE.InstancedMesh(geoArbusto2,matArbusto2,850);
+  const arbustos2=new THREE.InstancedMesh(geoArbusto2,matArbusto2,1400);
   puestos=0;intentos=0;
-  while(puestos<850&&intentos<12000){
+  while(puestos<1400&&intentos<20000){
     intentos++;
     let x,z;
     if(puestos%2===0){const p=PUEBLOS[entero(0,2)];const a=Math.random()*Math.PI*2,r=aleatorio(6,p.radio*1.1);
       x=p.x+Math.cos(a)*r;z=p.z+Math.sin(a)*r;}
     else{x=aleatorio(-315,315);z=aleatorio(-300,295);}
-    if(Math.abs(z)<8||z>270)continue;
+    if(Math.abs(z)<8||dIsla(x,z)>0.95||alturaTerreno(x,z)<1.1)continue;
     if(edificiosColocados.some(ed=>Math.hypot(x-ed.x,z-ed.z)<Math.max(ed.ancho,ed.fondo)*0.85))continue;
     if(enZonaCueva(x,z)||enPuerto(x,z))continue;
     const esc=aleatorio(0.6,1.35);
@@ -1327,9 +1390,10 @@ function registrarVegDensa(malla){window.__vegDensa.push({malla,total:malla.coun
   // Árboles muertos retorcidos y troncos caídos
   const geoMuerto=new THREE.CylinderGeometry(0.09,0.3,5.6,7);geoMuerto.translate(0,2.8,0);
   const matMuerto=new THREE.MeshStandardMaterial({color:0x6b5a48,roughness:1});
-  const muertos=new THREE.InstancedMesh(geoMuerto,matMuerto,170);
-  for(let i=0;i<170;i++){
+  const muertos=new THREE.InstancedMesh(geoMuerto,matMuerto,230);
+  for(let i=0;i<230;i++){
     let x=aleatorio(-312,312),z=aleatorio(-300,290);
+    if(dIsla(x,z)>0.94){x*=0.7;z*=0.7;}
     if(Math.abs(z)<10)z+=Math.sign(z||1)*16;
     if(enZonaCueva(x,z)){x+=40;z+=40;}
     e.set(aleatorio(-0.16,0.16),Math.random()*Math.PI*2,aleatorio(-0.16,0.16));q.setFromEuler(e);
@@ -1451,7 +1515,7 @@ function registrarVegDensa(malla){window.__vegDensa.push({malla,total:malla.coun
     const cartelCaido=rotulo(['DESVÍO','PELIGRO','ZONA EVACUADA'][entero(0,2)],'#f2ead8','#8a4a1e');
     cartelCaido.scale.setScalar(0.8);
     const cx=p.x+aleatorio(-24,24),cz=(p.z>0?-9:9)+aleatorio(-2,2);
-    cartelCaido.position.set(cx,1.05,cz);
+    cartelCaido.position.set(cx,alturaTerreno(cx,cz)+1.05,cz);
     cartelCaido.rotation.set(-0.5,aleatorio(-0.4,0.4),0.35);
     escena.add(cartelCaido);
   }
@@ -1544,7 +1608,7 @@ const humoAvion=[];
   const rampa=caja(new THREE.MeshStandardMaterial({color:0xf2c14e,roughness:.85}),1.25,0.12,3.6,10.9,-1.55,R+1.7);
   rampa.rotation.x=0.62;g.add(rampa);
   // Nombre de aerolínea inventado, legible
-  const nombre=rotulo('AIRE DEL VALLE','#1d6a7e','#f2f4f6');
+  const nombre=rotulo('AIRE AMANECER','#1d6a7e','#f2f4f6');
   nombre.scale.set(1.05,0.66,1);nombre.position.set(7.4,1.32,R+0.06);g.add(nombre);
   const nombre2=nombre.clone();nombre2.rotation.y=Math.PI;nombre2.position.z=-(R+0.06);g.add(nombre2);
   // Sección trasera separada y girada, con cola
@@ -1632,19 +1696,55 @@ const humoAvion=[];
   escena.add(g);
   colisionadores.push({x:SPAWN.x-15,z:SPAWN.z+10,r:8});
 }
-// ---------- Mar y playa al sur (ambiente de isla) ----------
+// ---------- Mar alrededor de la isla y espuma de costa ----------
 {
-  const mar=new THREE.Mesh(new THREE.PlaneGeometry(2400,700,110,30),
-    new THREE.MeshPhysicalMaterial({color:0x17748f,roughness:.07,metalness:.08,
-      clearcoat:1,clearcoatRoughness:.06,transparent:true,opacity:.95,
-      emissive:0x0a2e40,emissiveIntensity:.4}));
-  mar.rotation.x=-Math.PI/2;mar.position.set(0,0.4,640);escena.add(mar);
-  window.__mar=mar;   // olas animadas en el bloque de ambiente
-  const arena=new THREE.Mesh(new THREE.PlaneGeometry(TAM,64),
-    new THREE.MeshStandardMaterial({color:0xdcc493,roughness:1}));
-  arena.rotation.x=-Math.PI/2;arena.position.set(0,0.32,292);arena.receiveShadow=true;escena.add(arena);
+  const texAgua=texturaCanvas(256,(g,t)=>{
+    g.fillStyle='#17748f';g.fillRect(0,0,t,t);
+    for(let i=0;i<260;i++){g.strokeStyle=`rgba(190,230,240,${aleatorio(0.05,0.2)})`;
+      g.lineWidth=aleatorio(1,2.6);const y=Math.random()*t;
+      g.beginPath();g.moveTo(Math.random()*t,y);
+      g.quadraticCurveTo(Math.random()*t,y+aleatorio(-7,7),Math.random()*t,y);g.stroke();}
+  },90,90);
+  const mar=new THREE.Mesh(new THREE.PlaneGeometry(2600,2600),
+    new THREE.MeshPhysicalMaterial({map:texAgua,color:0x9fd4e8,roughness:.07,metalness:.08,
+      clearcoat:1,clearcoatRoughness:.06,transparent:true,opacity:.96,
+      emissive:0x0a2e40,emissiveIntensity:.35}));
+  mar.rotation.x=-Math.PI/2;mar.position.y=ISLA.nivelMar;escena.add(mar);
+  window.__mar=mar;window.__texAgua=texAgua;
+  // Anillos de espuma siguiendo la costa irregular de la isla
+  window.__espumaCosta=[];
+  for(const [escala,op] of [[0.992,0.5],[1.012,0.32],[1.035,0.18]]){
+    const puntos=[];
+    for(let i=0;i<=180;i++){
+      const ang=i/180*Math.PI*2;
+      const irregular=1+Math.sin(ang*3+1.3)*0.045+Math.sin(ang*5-0.6)*0.032+Math.sin(ang*9+2.1)*0.016;
+      puntos.push(new THREE.Vector3(Math.cos(ang)*ISLA.rx*irregular*escala,
+        ISLA.nivelMar+0.09,Math.sin(ang)*ISLA.rz*irregular*escala));
+    }
+    const geoEsp=new THREE.BufferGeometry().setFromPoints(puntos);
+    const linea=new THREE.Line(geoEsp,new THREE.LineBasicMaterial(
+      {color:0xffffff,transparent:true,opacity:op}));
+    escena.add(linea);window.__espumaCosta.push(linea);
+  }
+  // Rocas y acantilados de costa instanciados (troceados por celdas)
+  const geoRocaCosta=new THREE.DodecahedronGeometry(1,0);
+  const rocasCosta=new THREE.InstancedMesh(geoRocaCosta,MAT.roca,520);
+  rocasCosta.castShadow=rocasCosta.receiveShadow=true;
+  const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),
+        v=new THREE.Vector3(),sc=new THREE.Vector3();
+  for(let i=0;i<520;i++){
+    const ang=Math.random()*Math.PI*2;
+    const irregular=1+Math.sin(ang*3+1.3)*0.045+Math.sin(ang*5-0.6)*0.032+Math.sin(ang*9+2.1)*0.016;
+    const f=aleatorio(0.94,1.03);
+    const x=Math.cos(ang)*ISLA.rx*irregular*f,z=Math.sin(ang)*ISLA.rz*irregular*f;
+    const esc=aleatorio(0.7,3.4);
+    e.set(Math.random()*3,Math.random()*3,Math.random()*3);q.setFromEuler(e);
+    v.set(x,Math.max(alturaTerreno(x,z),ISLA.nivelMar-0.4)+esc*0.25,z);
+    sc.set(esc,esc*aleatorio(0.55,1.15),esc);
+    m4.compose(v,q,sc);rocasCosta.setMatrixAt(i,m4);
+  }
+  escena.add(rocasCosta);
 }
-
 // ---------- Personajes diseñados en código: una sola familia visual ----------
 // Estilizado low-poly pulido, proporciones humanas (1,76 m de referencia).
 // Sin GLB de personajes: coherencia de estilo, carga instantánea y animación procedural.
@@ -1713,7 +1813,15 @@ const ATUENDOS={
   oficinista:{piel:0xa3ad84,pelo:0x2a2118,camisa:0xc9ccd2,chaqueta:0x3a3f4a,pantalon:0x2c3038,
     calzado:0x1e1a16,zombi:true,corbata:0x7a2230},
   obrero:{piel:0x95a478,pelo:0x33281a,camisa:0xc76a1e,chaqueta:null,pantalon:0x3c4a5a,
-    calzado:0x4a3420,zombi:true,casco:0xe8b31e,chaleco:0xd8c41e}
+    calzado:0x4a3420,zombi:true,casco:0xe8b31e,chaleco:0xd8c41e},
+  hinchado:{piel:0xa8b06a,pelo:0x2a2418,camisa:0x7a6a4a,chaqueta:null,pantalon:0x4a4034,
+    calzado:0x2e2a24,zombi:true,corpulento:1.35,hinchado:true},
+  acechador:{piel:0x8a9a72,pelo:0x14120e,camisa:0x2e3328,chaqueta:0x22261e,pantalon:0x242820,
+    calzado:0x1a1a18,zombi:true,acechador:true},
+  puas:{piel:0x93a06e,pelo:0x1c1a14,camisa:0x4a3a34,chaqueta:null,pantalon:0x332e2a,
+    calzado:0x201c18,zombi:true,corpulento:1.18,puas:true},
+  mutante:{piel:0x7e8f62,pelo:0x12100c,camisa:0x382e2a,chaqueta:null,pantalon:0x2a2622,
+    calzado:0x181614,zombi:true,corpulento:1.55,puas:true,mutante:true}
 };
 function humanoide(opciones={}){
   const rol=opciones.rol||(opciones.zombi?'normal':'superviviente');
@@ -1723,7 +1831,7 @@ function humanoide(opciones={}){
   const corp=a.corpulento||1;
   const zombi=!!a.zombi;
   const g=new THREE.Group();
-  const matPiel=matColor(a.piel,.72);
+  const matPiel=new THREE.MeshStandardMaterial({map:texturaTela(a.piel,zombi?8:1),roughness:.68});
   const matCamisa=matTela(a.camisa,zombi?7:1);
   const matPantalon=matTela(a.pantalon,zombi?5:1);
   const matPelo=matColor(a.pelo,1);
@@ -1792,10 +1900,49 @@ function humanoide(opciones={}){
     for(const lado of[-1,1]) // correas
       torso.add(cajaRedondeada(0.07,0.5,0.02,matColor(0x3a2e22,.95),lado*0.13,0.32,0.16));
   }
-  if(zombi){ // herida en el pecho
-    const herida=pieza(new THREE.CircleGeometry(0.09,10),
-      new THREE.MeshStandardMaterial({color:0x6b1410,roughness:.6}),0.08,0.38,0.165);
-    torso.add(herida);
+  if(zombi){ // heridas legibles: pecho, costado y desgarros
+    const matSangre=new THREE.MeshStandardMaterial({color:0x5e100c,roughness:.45});
+    for(const [hx,hy,hz,hr] of [[0.08,0.38,0.165,0.09],[-0.13,0.2,0.15,0.065],[0.02,0.52,0.16,0.05]]){
+      const herida=pieza(new THREE.CircleGeometry(hr,10),matSangre,hx,hy,hz);
+      herida.scale.y=1.45;torso.add(herida);
+    }
+  }
+  // Costuras, bolsillos y equipo: silueta de superviviente equipado
+  for(const lado of[-1,1]){
+    torso.add(cajaRedondeada(0.09,0.11,0.025,matTela(a.pantalon,zombi?4:1),
+      lado*0.11*corp,0.12,0.155));                       // bolsillo
+    torso.add(cajaRedondeada(0.012,0.5,0.012,matColor(0x1e1a14,.95),
+      lado*0.19*corp,0.3,0.145));                        // costura lateral
+  }
+  if(!zombi&&rol!=='hijo'){
+    torso.add(cajaRedondeada(0.07,0.16,0.05,matColor(0x2a241c,.8),0.24*corp,-0.02,0.08)); // funda
+    torso.add(cajaRedondeada(0.045,0.13,0.045,matColor(0x3d5a6b,.6),-0.24*corp,0.0,0.07)); // cantimplora
+    torso.add(cajaRedondeada(0.05,0.09,0.03,matColor(0x1c1e22,.6),-0.15,0.5,0.17));       // radio
+    torso.add(pieza(new THREE.CylinderGeometry(0.006,0.006,0.16,5),matColor(0x111214,.5),
+      -0.15,0.62,0.17));                                                                    // antena
+  }
+  if(a.hinchado||a.mutante){ // barriga tensa del hinchado/mutante
+    const barriga=pieza(new THREE.SphereGeometry(0.3*corp,16,12),
+      matTela(a.camisa,9),0,0.22,0.1);
+    barriga.scale.set(1,1.12,0.92);torso.add(barriga);
+    for(let i=0;i<5;i++){ // venas/pústulas
+      const pustula=pieza(new THREE.SphereGeometry(0.035,8,7),
+        matColor(0xb8c46a,.5),(i-2)*0.09,0.18+(i%2)*0.16,0.34);
+      torso.add(pustula);
+    }
+  }
+  if(a.puas){ // púas óseas en espalda, hombros y antebrazos
+    const matHueso=matColor(0xd8cfb8,.85);
+    for(let i=0;i<7;i++){
+      const pua=pieza(new THREE.ConeGeometry(0.045,0.34+(i%3)*0.1,7),matHueso,
+        (i%2?1:-1)*(0.06+Math.floor(i/2)*0.09)*corp,0.58-Math.floor(i/2)*0.16,-0.2);
+      pua.rotation.x=-0.85;pua.rotation.z=(i%2?-1:1)*0.35;torso.add(pua);
+    }
+    for(const lado of[-1,1])for(let i=0;i<3;i++){
+      const pua=pieza(new THREE.ConeGeometry(0.04,0.3,7),matHueso,
+        lado*0.3*corp,0.58-i*0.07,-0.05-i*0.05);
+      pua.rotation.z=lado*-1.15;torso.add(pua);
+    }
   }
   // --- Brazos: hombro + antebrazo + mano, pivotes en hombro y codo ---
   for(const [nombre,lado] of [['brazoIzq',-1],['brazoDer',1]]){
@@ -1804,19 +1951,20 @@ function humanoide(opciones={}){
     const manga=pieza(new THREE.CylinderGeometry(0.075*corp,0.065*corp,0.3,10),
       a.chaqueta?matTela(a.chaqueta,zombi?5:1):matCamisa,0,-0.15,0);
     hombro.add(manga);
-    const codo=new THREE.Group();codo.position.y=-0.3;hombro.add(codo);
-    const antebrazo=pieza(new THREE.CylinderGeometry(0.055*corp,0.045*corp,0.28,10),
+    const codo=new THREE.Group();codo.position.y=a.acechador?-0.4:-0.3;hombro.add(codo);
+    const antebrazo=pieza(new THREE.CylinderGeometry(0.055*corp,0.045*corp,a.acechador?0.4:0.28,10),
       zombi||!a.chaqueta?matPiel:(a.chaqueta?matTela(a.chaqueta,1):matPiel),0,-0.14,0);
     codo.add(antebrazo);
     const mano=pieza(new THREE.SphereGeometry(0.06,10,8),matPiel,0,-0.31,0.01);
     mano.scale.set(0.85,1.15,0.95);codo.add(mano);
-    if(zombi){ // dedos/garras
-      for(let i=0;i<3;i++){
-        const dedo=pieza(new THREE.CylinderGeometry(0.012,0.008,0.09,6),matPiel,
-          (i-1)*0.035,-0.39,0.03);
-        dedo.rotation.x=0.5;codo.add(dedo);
-      }
+    for(let i=0;i<4;i++){ // dedos (garras en zombis, dedos en supervivientes)
+      const dedo=pieza(new THREE.CylinderGeometry(0.011,0.008,zombi?0.1:0.07,6),
+        zombi?matPiel:matColor(0x2e2a24,.9),(i-1.5)*0.028,-0.385,0.025);
+      dedo.rotation.x=zombi?0.55:0.3;codo.add(dedo);
     }
+    const pulgar=pieza(new THREE.CylinderGeometry(0.011,0.009,0.06,6),matPiel,
+      -lado*0.055,-0.34,0.035);
+    pulgar.rotation.z=lado*0.7;codo.add(pulgar);
     extremidades[nombre]=hombro;
     extremidades[nombre==='brazoIzq'?'codoIzq':'codoDer']=codo;
   }
@@ -1831,18 +1979,30 @@ function humanoide(opciones={}){
     .children;
   cabeza.children[cabeza.children.length-1].rotation.x=Math.PI/2.3; // nariz
   for(const lado of[-1,1]){ // ojos y cejas
-    const ojo=pieza(new THREE.SphereGeometry(zombi?0.026:0.02,10,8),
-      zombi?new THREE.MeshStandardMaterial({color:0xff2a18,emissive:0xff1a08,emissiveIntensity:2.2})
-           :matColor(0x1c1712,.4),lado*0.055,0.23,0.125);
+    const blancoOjo=pieza(new THREE.SphereGeometry(0.027,10,8),
+      matColor(zombi?0xd8c9a8:0xf2eee4,.35),lado*0.055,0.23,0.118);
+    blancoOjo.scale.set(1,0.82,0.55);cabeza.add(blancoOjo);
+    const ojo=pieza(new THREE.SphereGeometry(zombi?0.02:0.013,10,8),
+      zombi?new THREE.MeshStandardMaterial({color:0xff2a18,emissive:0xff1a08,emissiveIntensity:2.4})
+           :matColor(0x241a12,.3),lado*0.055,0.23,0.14);
     cabeza.add(ojo);
+    cabeza.add(cajaRedondeada(0.045,0.012,0.012,matColor(0x8a6a52,.8),
+      lado*0.055,0.262,0.132)); // párpado
     const ceja=cajaRedondeada(0.055,0.014,0.015,matPelo,lado*0.055,0.275,0.13);
     ceja.rotation.z=lado*(zombi?-0.5:0.12);cabeza.add(ceja);
     cabeza.add(pieza(new THREE.SphereGeometry(0.032,8,8),matPiel,lado*0.135,0.2,0)); // oreja
   }
-  const boca=cajaRedondeada(zombi?0.085:0.055,0.016,0.012,
-    matColor(zombi?0x4a0f0c:0x8a5a4a,.7),0,0.105,0.135);
+  const boca=cajaRedondeada(zombi?0.09:0.055,0.018,0.012,
+    matColor(zombi?0x3a0a08:0x8a5a4a,.7),0,0.105,0.135);
   if(zombi)boca.rotation.z=0.18;
   cabeza.add(boca);
+  if(zombi)for(let d=0;d<4;d++) // dientes rotos
+    cabeza.add(cajaRedondeada(0.014,0.026,0.01,matColor(0xd8cfb0,.8),
+      -0.03+d*0.02,0.088,0.14));
+  if(!zombi&&rol!=='hijo'&&rol!=='supervivienta'){ // barba de varios días / volumen
+    const barba=pieza(new THREE.SphereGeometry(0.105,12,9),matPelo,0,0.055,0.055);
+    barba.scale.set(0.92,0.72,0.82);cabeza.add(barba);
+  }
   if(zombi){ // sangre en la boca y venda en la cabeza
     cabeza.add(cajaRedondeada(0.05,0.09,0.012,matColor(0x6b1410,.6),0.03,0.05,0.125));
     const venda=pieza(new THREE.CylinderGeometry(0.15,0.15,0.07,16,1,true),
@@ -1864,9 +2024,13 @@ function humanoide(opciones={}){
     const visera=cajaRedondeada(0.17,0.02,0.14,matTela(a.gorra,zombi?4:0),0,0.28,0.17);
     cabeza.add(visera);
   }else if(a.peloEstilo!=='calvo'){
-    const pelo=pieza(new THREE.SphereGeometry(0.152,20,12,0,Math.PI*2,0,Math.PI*0.58),
-      matPelo,0,0.235,-0.012);
-    pelo.scale.set(0.96,1.02,1);cabeza.add(pelo);
+    const pelo=pieza(new THREE.SphereGeometry(0.158,20,12,0,Math.PI*2,0,Math.PI*0.6),
+      matPelo,0,0.24,-0.014);
+    pelo.scale.set(0.98,1.05,1.02);cabeza.add(pelo);
+    for(const lado of[-1,1]){ // volumen lateral del pelo
+      const mech=pieza(new THREE.SphereGeometry(0.075,10,8),matPelo,lado*0.115,0.22,-0.02);
+      mech.scale.set(0.55,1.15,0.9);cabeza.add(mech);
+    }
     if(a.peloLargo||a.peloEstilo==='largo'){
       const melena=cajaRedondeada(0.24,0.42,0.09,matPelo,0,0.02,-0.13);
       cabeza.add(melena);
@@ -1907,7 +2071,7 @@ function humanoide(opciones={}){
 function animarHumanoide(h,velocidad,tiempo,atacando=0,arma=null){
   const e=h.extremidades;
   const corriendo=velocidad>4.6;
-  const ritmo=h.zombi?(h.rol==='corredor'?10.5:5.2):(corriendo?10.5:7.2);
+  const ritmo=h.zombi?(h.rol==='corredor'||h.rol==='acechador'?10.5:h.rol==='hinchado'||h.rol==='mutante'?3.9:5.2):(corriendo?10.5:7.2);
   const amplitud=limitar(velocidad/4.2,0,1.2);
   const paso=Math.sin(tiempo*ritmo);
   const paso2=Math.cos(tiempo*ritmo);
@@ -1916,7 +2080,7 @@ function animarHumanoide(h,velocidad,tiempo,atacando=0,arma=null){
   e.rodillaIzq.rotation.x=Math.max(0,-paso2)*0.85*amplitud+0.05;
   e.rodillaDer.rotation.x=Math.max(0,paso2)*0.85*amplitud+0.05;
   if(h.torso){
-    h.torso.rotation.x=(h.zombi?0.22:corriendo?0.16:0.04)*Math.min(amplitud+0.35,1);
+    h.torso.rotation.x=((h.rol==='acechador'?0.52:h.zombi?0.24:corriendo?0.16:0.04))*Math.min(amplitud+0.35,1);
     h.torso.rotation.y=paso*0.09*amplitud;
     h.torso.position.y=0.86+Math.abs(paso2)*0.035*amplitud+(amplitud<0.08?Math.sin(tiempo*1.7)*0.008:0);
   }
@@ -1924,8 +2088,9 @@ function animarHumanoide(h,velocidad,tiempo,atacando=0,arma=null){
   if(h.zombi){
     // Brazos extendidos que buscan, cabeza ladeada, tambaleo irregular
     const alcance=atacando>0?atacando:0;
-    e.brazoIzq.rotation.x=-1.32+Math.sin(tiempo*2.9)*0.17-alcance*0.55;
-    e.brazoDer.rotation.x=-1.18+Math.cos(tiempo*2.5)*0.17-alcance*0.75;
+    const bajo=h.rol==='acechador'?0.55:0; // acechador: brazos largos casi al suelo
+    e.brazoIzq.rotation.x=-1.32+bajo+Math.sin(tiempo*2.9)*0.17-alcance*0.55;
+    e.brazoDer.rotation.x=-1.18+bajo+Math.cos(tiempo*2.5)*0.17-alcance*0.75;
     e.brazoIzq.rotation.z=0.28+Math.sin(tiempo*1.7)*0.1;
     e.brazoDer.rotation.z=-0.28+Math.cos(tiempo*1.9)*0.1;
     e.codoIzq.rotation.x=-0.22+Math.sin(tiempo*3.4)*0.14;
@@ -1983,7 +2148,7 @@ const LOGROS={
   suministros:'🚁 Suministros — recoge el botín de un helicóptero',
   armero:'🔧 Armero — mejora un arma en una mesa de trabajo',
   mejorAmigo:'🐕 Mejor amigo — adopta a un perro del valle',
-  cocinero:'🍳 Cocinero del valle — cocina tu primera comida en un fogón'};
+  cocinero:'🍳 Cocinero de la isla — cocina tu primera comida en un fogón'};
 function desbloquearLogro(id){
   if(progreso.logros.includes(id)||!LOGROS[id])return;
   progreso.logros.push(id);
@@ -2034,17 +2199,23 @@ const armaVisual=new THREE.Group();
 const pistolaVisual=new THREE.Group();
 pistolaVisual.add(caja(new THREE.MeshStandardMaterial({color:0x1c1e22,roughness:.4,metalness:.7}),0.07,0.13,0.3));
 pistolaVisual.add(caja(new THREE.MeshStandardMaterial({color:0x2a2c30,roughness:.5,metalness:.6}),0.06,0.2,0.09,0,-0.13,-0.08));
+pistolaVisual.add(caja(new THREE.MeshStandardMaterial({color:0x111214,roughness:.4,metalness:.7}),0.02,0.045,0.03,0,0.085,0.13));
+pistolaVisual.add(caja(new THREE.MeshStandardMaterial({color:0x3a3d42,roughness:.45,metalness:.65}),0.075,0.05,0.16,0,-0.045,0.1));
 const bateVisual=new THREE.Mesh(new THREE.CylinderGeometry(0.035,0.055,0.85,10),
   new THREE.MeshStandardMaterial({color:0xa9763f,roughness:.85}));
 bateVisual.rotation.x=Math.PI/2.4;bateVisual.visible=false;
 const escopetaVisual=new THREE.Group();
 escopetaVisual.add(caja(new THREE.MeshStandardMaterial({color:0x2a2c30,roughness:.45,metalness:.65}),0.09,0.11,0.95,0,0.02,0.18));
 escopetaVisual.add(caja(new THREE.MeshStandardMaterial({color:0x7a4a28,roughness:.85}),0.1,0.14,0.42,0,-0.05,-0.32));
+escopetaVisual.add(caja(new THREE.MeshStandardMaterial({color:0x8a5a34,roughness:.85}),0.11,0.1,0.3,0,-0.04,0.34));
+escopetaVisual.add(caja(new THREE.MeshStandardMaterial({color:0x1c1e22,roughness:.4,metalness:.7}),0.025,0.05,0.03,0,0.1,0.62));
 escopetaVisual.visible=false;
 const rifleVisual=new THREE.Group();
 rifleVisual.add(caja(new THREE.MeshStandardMaterial({color:0x33363c,roughness:.4,metalness:.7}),0.07,0.09,1.25,0,0.03,0.3));
 rifleVisual.add(caja(new THREE.MeshStandardMaterial({color:0x5a3a22,roughness:.85}),0.09,0.16,0.55,0,-0.06,-0.38));
 rifleVisual.add(caja(new THREE.MeshStandardMaterial({color:0x14161a,roughness:.35,metalness:.6}),0.06,0.09,0.3,0,0.14,0.05)); // mira
+rifleVisual.add(caja(new THREE.MeshStandardMaterial({color:0x22242a,roughness:.5,metalness:.6}),0.055,0.17,0.09,0,-0.13,0.02));
+rifleVisual.add(caja(new THREE.MeshStandardMaterial({color:0x4a3520,roughness:.9}),0.03,0.03,0.85,0.07,-0.14,0));
 rifleVisual.visible=false;
 const macheteVisual=new THREE.Group();
 const hojaMachete=caja(new THREE.MeshStandardMaterial({color:0xc8ccd2,roughness:.28,metalness:.85}),0.035,0.11,0.62,0,0.05,0.34);
@@ -2066,6 +2237,47 @@ armaVisual.add(pistolaVisual,bateVisual,escopetaVisual,rifleVisual,macheteVisual
 const VISUALES_ARMA={pistola:pistolaVisual,bate:bateVisual,escopeta:escopetaVisual,rifle:rifleVisual,machete:macheteVisual,ballesta:ballestaVisual,recortada:recortadaVisual};
 armaVisual.position.set(0.24,1.36,0.52);
 grupoJugador.add(armaVisual);
+// Primera persona: arma y manos pegadas a la cámara (sin ver tu cuerpo)
+escena.add(camara);
+const vistaArma=new THREE.Group();
+const vistaArmas={};
+for(const [clave,visual] of Object.entries(VISUALES_ARMA)){
+  const clon=visual.clone(true);clon.visible=clave==='pistola';
+  clon.rotation.y=Math.PI;clon.scale.setScalar(0.82);
+  vistaArma.add(clon);vistaArmas[clave]=clon;
+}
+{ // manos y mangas del viewmodel
+  const matPielVM=matColor(0xc98d64,.72),matMangaVM=matTela(0x3d4f2c,1);
+  for(const lado of[-1,1]){
+    const mano=pieza(new THREE.SphereGeometry(0.045,10,8),matPielVM,lado*0.055,-0.055,0.1);
+    mano.scale.set(0.85,1.1,1.25);vistaArma.add(mano);
+    const manga=pieza(new THREE.CylinderGeometry(0.052,0.062,0.3,10),matMangaVM,
+      lado*0.1,-0.13,0.24);
+    manga.rotation.x=Math.PI/2.25;manga.rotation.z=lado*0.35;vistaArma.add(manga);
+    for(let d=0;d<3;d++){ // dedos simplificados sobre la empuñadura
+      const dedo=pieza(new THREE.CylinderGeometry(0.011,0.009,0.055,6),matPielVM,
+        lado*0.045,-0.085+d*0.012,0.055+d*0.018);
+      dedo.rotation.x=1.15;vistaArma.add(dedo);
+    }
+  }
+}
+vistaArma.position.set(0.27,-0.27,-0.62);
+vistaArma.visible=false;
+vistaArma.traverse(o=>{o.frustumCulled=false;if(o.isMesh)o.castShadow=false;});
+camara.add(vistaArma);
+function esPrimera(){return ajustes.vista==='primera';}
+function aplicarVista(){
+  const primera=esPrimera()&&!vehiculoActual;
+  if(typeof visualJugador!=='undefined')visualJugador.grupo.visible=!primera;
+  armaVisual.visible=!primera;
+  vistaArma.visible=primera&&jugando;
+}
+function alternarVista(){
+  ajustes.vista=esPrimera()?'tercera':'primera';guardarAjustes();
+  camPitch=0.34;aplicarVista();
+  const sel=document.getElementById('ajVista');if(sel)sel.value=ajustes.vista;
+  aviso(esPrimera()?'Primera persona (V para volver)':'Tercera persona (V para primera)',2.6);
+}
 
 // ---------- Partículas ----------
 const MAX_PARTICULAS=700;
@@ -2186,7 +2398,15 @@ const TIPOS_ZOMBI={
   cocinero:{vida:65,velocidad:2.3,dano:9,escala:0.95,altura:1.72,modelo:'zombie_chef',camisa:0xd8d2c4,
     variantes:[['zombie_chef',1.72],['zombie_butcher',1.78]]},
   tendero:{vida:65,velocidad:2.3,dano:9,escala:0.95,altura:1.72,modelo:'zombie_grocer',camisa:0x4a6b4f,
-    variantes:[['zombie_grocer',1.76],['zombie_office_clerk',1.75],['zombie_green_sweater',1.72]]}
+    variantes:[['zombie_grocer',1.76],['zombie_office_clerk',1.75],['zombie_green_sweater',1.72]]},
+  hinchado:{vida:150,velocidad:1.85,dano:15,escala:1.05,altura:1.8,modelo:'zombie_bloater',camisa:0x7a6a4a,
+    variantes:[['zombie_bloater',1.8]]},
+  acechador:{vida:60,velocidad:4.15,dano:13,escala:0.92,altura:1.7,modelo:'zombie_ragged',camisa:0x2e3328,
+    variantes:[['zombie_ragged',1.7]]},
+  puas:{vida:190,velocidad:2.35,dano:19,escala:1.08,altura:1.92,modelo:'zombie_butcher',camisa:0x4a3a34,
+    variantes:[['zombie_butcher',1.92]]},
+  mutante:{vida:430,velocidad:2.05,dano:28,escala:1.18,altura:2.14,modelo:'zombie_brute',camisa:0x382e2a,
+    variantes:[['zombie_brute',2.14]]}
 };
 function varianteZombi(zombi){
   const variantes=zombi.def.variantes||[[zombi.def.modelo,zombi.def.altura||1.74]];
@@ -2212,16 +2432,19 @@ for(const pueblo of PUEBLOS){
     const a=Math.random()*Math.PI*2,r=aleatorio(8,pueblo.radio*1.25);
     const x=pueblo.x+Math.cos(a)*r,z=pueblo.z+Math.sin(a)*r;
     let tipo=['normal','policia','cocinero','tendero'][entero(0,3)];
-    if(pueblo.nivel>=2&&Math.random()<0.22)tipo='corredor';
-    if(pueblo.nivel>=3&&Math.random()<0.14)tipo='tanque';
+    if(pueblo.nivel>=2&&Math.random()<0.2)tipo='corredor';
+    if(pueblo.nivel>=2&&Math.random()<0.1)tipo='hinchado';
+    if(pueblo.nivel>=2&&Math.random()<0.09)tipo='acechador';
+    if(pueblo.nivel>=3&&Math.random()<0.12)tipo='tanque';
+    if(pueblo.nivel>=3&&Math.random()<0.09)tipo='puas';
     crearZombi(tipo,x,z);
   }
   if(pueblo.nivel===3)crearZombi('jefe',pueblo.x+18,pueblo.z-14);
 }
 for(let i=0;i<26;i++){  // infectados repartidos por el valle
   const x=aleatorio(-280,290),z=aleatorio(-250,255);
-  if(Math.hypot(x-SPAWN.x,z-SPAWN.z)<42||enZonaCueva(x,z))continue;
-  crearZombi(Math.random()<0.16?'corredor':'normal',x,z);
+  if(Math.hypot(x-SPAWN.x,z-SPAWN.z)<42||enZonaCueva(x,z)||dIsla(x,z)>0.93||alturaTerreno(x,z)<1.4)continue;
+  crearZombi(Math.random()<0.14?'corredor':Math.random()<0.1?'acechador':Math.random()<0.08?'hinchado':'normal',x,z);
 }
 crearZombi('tanque',HIJO_POS.x-24,HIJO_POS.z-18);   // guardián cerca del hijo
 crearZombi('corredor',HIJO_POS.x+16,HIJO_POS.z+10);
@@ -2468,7 +2691,7 @@ function convertirTransitable(ed){
   ventana(-W/2-0.2,2.0,0,-Math.PI/2);ventana(W/2+0.2,2.0,-D/5,Math.PI/2);
   // Rótulo en edificios grandes
   const rotulos={hospital:'HOSPITAL',comisaria:'POLICÍA',supermercado:'SUPERMERCADO',
-                 bar:'BAR EL VALLE',farmacia:'FARMACIA'};
+                 bar:'BAR AMANECER',farmacia:'FARMACIA'};
   if(rotulos[ed.tipo]){
     const r=rotulo(rotulos[ed.tipo],ed.tipo==='hospital'?'#b3261e':'#20242a');
     r.position.set(0,H-0.55,D/2+0.3);g.add(r);
@@ -3006,16 +3229,17 @@ function crearCueva(nombre,entradaX,entradaZ,rotY,armaEspecial){
     crearCajaRompible(w.x,w.z,i%2===1);
   }
   // Repleta de zombis: más y peores cuanto más al fondo
-  const tiposCueva=['normal','normal','corredor','normal','policia','corredor',
-                    'normal','tanque','corredor','normal','policia','corredor','tanque'];
+  const tiposCueva=['normal','acechador','corredor','hinchado','policia','corredor',
+                    'puas','tanque','acechador','hinchado','policia','corredor','mutante'];
   tiposCueva.forEach((tipo,i)=>{
     const lz=7+i*3.1,lx=aleatorio(-2.9,2.9);
     const w=aMundo(lx,lz);crearZombi(tipo,w.x,w.z);
   });
   return cueva;
 }
-crearCueva('CUEVA DEL ECO',248,96,0,'ballesta');
-crearCueva('CUEVA DE LOS CAÍDOS',-236,-196,-Math.PI*0.75,'recortada');
+crearCueva('CUEVA DEL ÁGUILA',232,82,0,'ballesta');
+crearCueva('CUEVA PROFUNDA',-205,-168,-Math.PI*0.75,'recortada');
+crearCueva('CUEVA DEL ABISMO',168,196,Math.PI*0.82,'rifle');
 
 // ---------- Misiones encadenadas con recompensa ----------
 const MISIONES=[
@@ -3209,7 +3433,7 @@ async function sustituirEdificios(){
       contenedor.add(modelo);
       // Rótulo para edificios especiales, delante del modelo
       const rotulos={hospital:'HOSPITAL',comisaria:'POLICÍA',supermercado:'SUPERMERCADO',
-                     gasolinera:'GASOLINERA',fabrica:'FÁBRICA',bar:'BAR EL VALLE',farmacia:'FARMACIA'};
+                     gasolinera:'GASOLINERA',fabrica:'FÁBRICA',bar:'BAR AMANECER',farmacia:'FARMACIA'};
       if(rotulos[edificio.tipo]){
         const r=rotulo(rotulos[edificio.tipo],edificio.tipo==='hospital'?'#b3261e':'#20242a');
         const caja3=new THREE.Box3().setFromObject(modelo);
@@ -3327,9 +3551,9 @@ async function sustituirFarolas(){
 async function bosqueGLB(){
   // Árboles GLB instanciados: pinos en el interior, palmeras hacia la playa
   const definiciones=[
-    {ruta:RUTAS.naturaleza('tree_pineTallA'),filtro:a=>a.esPino&&a.z<=150,altura:8.5},
-    {ruta:RUTAS.naturaleza('tree_default'),filtro:a=>!a.esPino&&a.z<=150,altura:7.6},
-    {ruta:RUTAS.naturaleza('tree_palm'),filtro:a=>a.z>150,altura:7.2}
+    {ruta:RUTAS.naturaleza('tree_pineTallA'),filtro:a=>a.esPino&&dIsla(a.x,a.z)<=0.86,altura:8.5},
+    {ruta:RUTAS.naturaleza('tree_default'),filtro:a=>!a.esPino&&dIsla(a.x,a.z)<=0.86,altura:7.6},
+    {ruta:RUTAS.naturaleza('tree_palm'),filtro:a=>dIsla(a.x,a.z)>0.86,altura:7.2}
   ];
   let alguno=false;
   for(const def of definiciones){
@@ -3599,28 +3823,56 @@ const teclas={};
 let jugando=false,panelAbierto=null;
 let camYaw=2.25,camPitch=0.34;
 let apuntando=false,agachado=false,recogiendoVisual=0,recargandoVisual=0;
+function limpiarTeclas(){for(const k in teclas)teclas[k]=false;apuntando=false;}
+addEventListener('blur',limpiarTeclas);
 addEventListener('keydown',e=>{
   if(typeof escribiendoChat!=='undefined'&&escribiendoChat){
     if(e.code==='Enter'){e.preventDefault();enviarChat();}
     else if(e.code==='Escape'){e.preventDefault();cerrarChat();}
     return;
   }
+  const destino=e.target;
+  if(destino&&['INPUT','SELECT','TEXTAREA'].includes(destino.tagName)){
+    if(e.code==='Escape')destino.blur();
+    return; // escribiendo en menús: el juego no recibe teclas
+  }
   teclas[e.code]=true;
   if(esperandoTecla){e.preventDefault();
     if(e.code!=='Escape'){ajustes.teclas[esperandoTecla]=e.code;guardarAjustes();}
     esperandoTecla=null;refrescarListaTeclas();return;}
   if(e.code==='Tab')e.preventDefault();
-  if(!jugando)return;
-  if(e.code==='Escape'){alternarPausa();return;}
-  if(enPausa)return;
+  if(!jugando||e.repeat)return; // mantener I/Tab no alterna la mochila sin control
+  if(destino&&destino.tagName==='BUTTON'&&(e.code==='Space'||e.code==='Enter'))
+    e.preventDefault(); // que Espacio salte y no reactive el botón con foco
+  const T=ajustes.teclas;
+  const teclaMochila=e.code===T.mochila||e.code==='Tab'||e.code==='KeyI';
+  if(e.code==='Escape'){
+    if(panelAbierto)cerrarPanel();       // Esc cierra mochila/mapa, no pausa encima
+    else alternarPausa();
+    return;
+  }
+  if(enPausa){ // desde pausa también se llega a mochila/mapa/diario/vista
+    if(teclaMochila){cerrarPausa(false);alternarPanel('inventario');}
+    else if(e.code===T.mapa){cerrarPausa(false);alternarMapa();}
+    else if(e.code===T.diario){cerrarPausa(false);alternarPanel('diario');}
+    else if(e.code===T.vista||e.code==='KeyV')alternarVista();
+    return;
+  }
   if(e.code==='Enter'&&modoRed!=='solo'){e.preventDefault();abrirChat();return;}
   if(e.code==='KeyP'){marcarPing();return;}
-  const T=ajustes.teclas;
-  if(e.code===T.mochila||e.code==='Tab'||e.code==='KeyI')alternarPanel('inventario');
-  if(e.code===T.mapa)alternarMapa();
+  if(teclaMochila){alternarPanel('inventario');return;}
+  if(e.code===T.mapa){alternarMapa();return;}
+  if(e.code===T.diario){alternarPanel('diario');return;}
+  if(e.code===T.vista||e.code==='KeyV'){alternarVista();return;}
   if(e.code===T.silencio){silencioTotal=!silencioTotal;if(musica){musica.gananciaTension.gain.value=0;musica.gananciaLluvia.gain.value=0;}aplicarVolumen();aviso(silencioTotal?'Sonido silenciado':'Sonido activado',2.5);}
-  if(e.code===T.diario)alternarPanel('diario');
   if(e.code===T.linterna||e.code==='KeyL')alternarLinterna();
+  if(panelAbierto==='inventario'){ // usar objetos sin cerrar la mochila
+    if(e.code===T.botiquin){usarBotiquin();rellenarInventario();}
+    if(e.code===T.beber){beber();rellenarInventario();}
+    if(e.code==='KeyE'){comer();rellenarInventario();}
+    if(e.code===T.recargar||e.code==='KeyR')recargar();
+    return;
+  }
   if(panelAbierto)return;
   const teclaArma={Digit1:'pistola',Digit2:'escopeta',Digit3:'rifle',Digit4:'bate',Digit5:'machete',Digit6:'ballesta',Digit7:'recortada'}[e.code];
   if(teclaArma)cambiarArma(teclaArma);
@@ -3639,17 +3891,21 @@ addEventListener('keydown',e=>{
   if(e.code===T.construir)intentarAsentamiento();
   if(e.code===T.huerto)intentarHuerto();
   if(e.code===T.muros)intentarMuros();
-  if(e.code===T.saltar&&jugador.y<=alturaTerreno(jugador.x,jugador.z)+0.05)jugador.vy=5.4;
+  if(e.code===T.saltar&&jugador.y<=alturaSuelo(jugador.x,jugador.z)+0.05)jugador.vy=5.4;
 });
 addEventListener('keyup',e=>{teclas[e.code]=false;});
-canvas.addEventListener('click',()=>{
-  if(jugando&&document.pointerLockElement!==canvas)canvas.requestPointerLock();
-});
+function recapturarRaton(){
+  if(!jugando||enPausa||panelAbierto||document.pointerLockElement===canvas)return;
+  try{const r=canvas.requestPointerLock();
+    if(r&&r.catch)r.catch(()=>{});}catch(err){}
+}
+canvas.addEventListener('click',recapturarRaton);
 addEventListener('mousemove',e=>{
   if(document.pointerLockElement!==canvas||!jugando)return;
   const factorMira=apuntando?0.55:1;   // al apuntar, la mira se mueve más fina
   camYaw-=e.movementX*0.0026*ajustes.sensibilidad*factorMira;
-  camPitch=limitar(camPitch+e.movementY*0.0022*ajustes.sensibilidad*factorMira,-0.12,1.05);
+  camPitch=limitar(camPitch+e.movementY*0.0022*ajustes.sensibilidad*factorMira,
+    esPrimera()?-0.75:-0.12,esPrimera()?1.35:1.05);
 });
 addEventListener('mousedown',e=>{
   if(!jugando||panelAbierto||document.pointerLockElement!==canvas)return;
@@ -3732,32 +3988,49 @@ function actualizarHUD(horaDecimal,dia){
   $('brujulaCinta').style.transform=`translateX(${-rumbo*2-720+210}px)`;
   if(performance.now()>avisoHasta)$('aviso').style.opacity=0;
 }
-function alternarPanel(nombre){
-  if(panelAbierto==='mapaPanel'){$('mapaPanel').style.display='none';panelAbierto=null;}
-  if(panelAbierto===nombre){
-    $(nombre).style.display='none';panelAbierto=null;return;
-  }
-  if(panelAbierto)$(panelAbierto).style.display='none';
-  panelAbierto=nombre;
-  if(nombre==='inventario'){
+function cerrarPanel(){
+  if(!panelAbierto)return;
+  $(panelAbierto).style.display='none';panelAbierto=null;
+  limpiarTeclas();recapturarRaton();
+}
+function rellenarInventario(){
     const ICONOS={comida:'🍗',agua:'💧',municion:'🔸',botiquin:'✚',madera:'🪵',metal:'⚙️',
       tela:'🧵',combustible:'⛽',semillas:'🌱',pescado:'🐟',cocinado:'🍲',cartuchos:'🧨',balasRifle:'🎯',virotes:'🏹'};
+    const USABLES={comida:'Comer',cocinado:'Comer',pescado:'Comer',agua:'Beber',botiquin:'Usar'};
     $('tablaInventario').outerHTML='<div class="rejillaInv" id="tablaInventario">'
       +Object.entries(RECURSOS).map(([clave,def])=>
         `<div class="celdaInv"><div class="icono">${ICONOS[clave]||'📦'}</div>
          <div class="nombre">${def.nombre}</div><div class="cantidad">${inventario[clave]}</div>
-         <div class="peso">${(inventario[clave]*def.peso).toFixed(1)} kg</div></div>`).join('')
+         <div class="peso">${(inventario[clave]*def.peso).toFixed(1)} kg</div>
+         ${USABLES[clave]?`<button data-usar="${clave}" ${inventario[clave]<=0?'disabled':''}>${USABLES[clave]}</button>`:''}</div>`).join('')
       +`<div class="celdaInv"><div class="icono">🎒</div><div class="nombre">${NOMBRES_MOCHILA[mochilaNivel]}</div>
         <div class="cantidad">${CAPACIDADES[mochilaNivel]} kg</div><div class="peso">capacidad</div></div></div>`;
     const peso=pesoActual(),cap=CAPACIDADES[mochilaNivel];
     $('pesoRelleno').style.width=limitar(peso/cap*100,0,100)+'%';
     $('pesoTexto').textContent=`Peso ${peso.toFixed(1)} / ${cap} kg — encuentra mochilas mejores en los pueblos`;
+}
+document.addEventListener('click',e=>{
+  const btn=e.target.closest&&e.target.closest('[data-usar]');
+  if(btn&&panelAbierto==='inventario'){
+    const clave=btn.dataset.usar;
+    if(clave==='agua')beber();else if(clave==='botiquin')usarBotiquin();else comer();
+    rellenarInventario();return;
+  }
+  if(e.target.id==='btnCerrarMochila')cerrarPanel();
+});
+function alternarPanel(nombre){
+  if(panelAbierto===nombre){cerrarPanel();return;}
+  if(panelAbierto)$(panelAbierto).style.display='none';
+  panelAbierto=nombre;
+  limpiarTeclas();
+  if(document.pointerLockElement===canvas)document.exitPointerLock(); // cursor para usar objetos
+  if(nombre==='inventario'){rellenarInventario();
   }else{
     const enBase=supervivientes.filter(s=>s.estado==='base').length;
     $('diarioTexto').innerHTML=
       `<p>${hijoRescatado
-        ?'He encontrado a mi hijo. Ahora toca mantenerlo a salvo y construir un hogar en este valle.'
-        :'El avión se estrelló al amanecer. Mi hijo desapareció hacia el interior del valle. Sin pistas: solo explorar pueblo a pueblo.'}</p>
+        ?'He encontrado a mi hijo. Ahora toca mantenerlo a salvo y construir un hogar en esta isla.'
+        :'El avión se estrelló al amanecer. Mi hijo desapareció hacia el interior de la isla. Sin pistas: solo explorar pueblo a pueblo.'}</p>
        <p>Supervivientes en el asentamiento: <b>${enBase}</b> ·
        ${asentamiento?`Asentamiento nivel ${asentamiento.nivel}, muros ${asentamiento.muros}, huertos ${asentamiento.huertos.length}.`
                      :'Aún no tengo asentamiento. Necesito 20 de madera y pulsar B donde quiera.'}</p>
@@ -3771,7 +4044,7 @@ function alternarPanel(nombre){
        Animales cazados: ${progreso.stats.caza} · Saqueadores derrotados: ${progreso.stats.saqueadores}<br>
        Distancia recorrida: ${(progreso.stats.distancia/1000).toFixed(1)} km · Noches sobrevividas: ${progreso.stats.noches}</p>
        <p><b>🏆 Logros (${progreso.logros.length}/${Object.keys(LOGROS).length}):</b><br>${
-         progreso.logros.length?progreso.logros.map(id=>LOGROS[id]).join('<br>'):'Aún ninguno. El valle te espera.'}</p>`;
+         progreso.logros.length?progreso.logros.map(id=>LOGROS[id]).join('<br>'):'Aún ninguno. La isla te espera.'}</p>`;
   }
   $(nombre).style.display='block';
 }
@@ -3782,6 +4055,8 @@ function cambiarArma(arma){
   if(!armasPoseidas.has(arma)){aviso(`Aún no tienes ${ARMAS[arma].nombre.toLowerCase()}: saquea los pueblos.`);return;}
   jugador.arma=arma;
   for(const [clave,visual] of Object.entries(VISUALES_ARMA))visual.visible=clave===arma;
+  if(typeof vistaArmas!=='undefined')
+    for(const [clave,visual] of Object.entries(vistaArmas))visual.visible=clave===arma;
 }
 function ciclarArma(direccion){
   const poseidas=ORDEN_ARMAS.filter(a=>armasPoseidas.has(a));
@@ -3899,7 +4174,7 @@ function danarZombi(zombi,dano,fuente){
       misiones.eliminados++;progreso.stats.eliminados++;
       desbloquearLogro('primeraSangre');
       if(progreso.stats.eliminados>=25)desbloquearLogro('limpiador');
-      ganarXP(zombi.tipo==='jefe'?90:zombi.tipo==='tanque'?28:12,
+      ganarXP(zombi.tipo==='jefe'?90:zombi.tipo==='mutante'?55:zombi.tipo==='tanque'||zombi.tipo==='puas'?28:12,
         zombi.tipo==='jefe'?'jefe derrotado':'');
     }
     if(zombi.tipo==='jefe'){
@@ -4592,7 +4867,18 @@ function actualizarJugador(dt,tiempo){
   jugador.velocidad+=(velocidadObjetivo-jugador.velocidad)*Math.min(dt*9,1);
   if(mx||mz){
     const largo=Math.hypot(mx,mz);mx/=largo;mz/=largo;
+    const prevX=jugador.x,prevZ=jugador.z;
     moverConColisiones(jugador,mx*jugador.velocidad*dt,mz*jugador.velocidad*dt);
+    if(!dentroDeCueva(jugador.x,jugador.z)
+       &&!(jugador.x>MUELLE.xMin&&jugador.x<MUELLE.xMax&&jugador.z>MUELLE.zMin&&jugador.z<MUELLE.zMax)
+       &&alturaTerreno(jugador.x,jugador.z)<-1.25){
+      jugador.x=prevX;jugador.z=prevZ; // mar profundo: la corriente te devuelve
+      jugador.energia=Math.max(0,jugador.energia-dt*22);
+      if(!jugador._avisoAgua||tiempo-jugador._avisoAgua>6){
+        jugador._avisoAgua=tiempo;
+        aviso('🌊 El mar profundo te arrastra de vuelta a la costa. No hay salida de la isla.',4);
+      }
+    }
     progreso.stats.distancia+=jugador.velocidad*dt;
     jugador.angulo=Math.atan2(mx,mz);
     if(corriendo)jugador.energia=Math.max(0,jugador.energia-dt*9);
@@ -4707,7 +4993,7 @@ function actualizarSupervivientes(dt,tiempo){
     let velocidadActual=0;
     if(s.esHijo&&!hijoRescatado&&jugando&&distancia2D(jugador,s)<3.2){
       hijoRescatado=true;s.estado='siguiendo';
-      mostrarFin('¡LO HAS ENCONTRADO!','Tu hijo está vivo. Ahora protégelo, rescata supervivientes y construid un hogar en este valle: el juego continúa.');
+      mostrarFin('¡LO HAS ENCONTRADO!','Tu hijo está vivo. Ahora protégelo, rescata supervivientes y construid un hogar en esta isla: el juego continúa.');
       aviso('¡Es él! Tu hijo está vivo. Ahora protégelo y construid un hogar.',6);
       objetivo('Crea un asentamiento (20 madera, tecla B) y protege a tu hijo');
       sonido('logro');
@@ -4810,9 +5096,11 @@ function actualizarCamara(dt,tiempo){
     camara.lookAt(-150,7,-55);
     return;
   }
+  const primera=esPrimera()&&!vehiculoActual&&!jugador.caido;
+  aplicarVista();
   const distancia=vehiculoActual?11.5:apuntando?4.3:
     (dentroDeCueva(jugador.x,jugador.z)||dentroDeTransitable(jugador.x,jugador.z))?3.7:7.6;
-  const fovObjetivo=apuntando?44:58;
+  const fovObjetivo=primera?(apuntando?50:68):(apuntando?44:58);
   if(Math.abs(camara.fov-fovObjetivo)>0.1){
     camara.fov+=(fovObjetivo-camara.fov)*Math.min(dt*10,1);camara.updateProjectionMatrix();}
   const miraEl=document.getElementById('mira');
@@ -4833,6 +5121,24 @@ function actualizarCamara(dt,tiempo){
     jugador.z+lateral.z+Math.cos(camYaw)*Math.cos(camPitch)*distancia);
   const sueloCamara=alturaTerreno(deseada.x,deseada.z)+0.55;
   if(deseada.y<sueloCamara)deseada.y=sueloCamara;
+  if(primera){
+    const ojoY=jugador.y+(agachado?1.24:1.62)+balanceo*0.55;
+    camara.position.set(jugador.x+temblor,ojoY,jugador.z);
+    const inclinacion=camPitch-0.34+retroceso*0.05;
+    objetivo.set(jugador.x+dirCam.x*Math.cos(inclinacion)*12,
+      ojoY-Math.sin(inclinacion)*12,jugador.z+dirCam.z*Math.cos(inclinacion)*12);
+    camara.lookAt(objetivo);
+    // Viewmodel: balanceo al andar, centrado al apuntar, recarga y retroceso
+    const bob=jugador.velocidad>0.6?Math.sin(tiempo*(jugador.velocidad>5.4?11.5:8.2))*0.016:0;
+    const tx=apuntando?0.015:0.27,ty=apuntando?-0.185:-0.27+bob,tz=apuntando?-0.55:-0.62;
+    vistaArma.position.x+=(tx-vistaArma.position.x)*Math.min(dt*14,1);
+    vistaArma.position.y+=(ty-vistaArma.position.y)*Math.min(dt*14,1);
+    vistaArma.position.z+=(tz+jugador.ataque*0.07-vistaArma.position.z)*Math.min(dt*18,1);
+    vistaArma.rotation.x=(recargandoVisual>0?Math.sin(recargandoVisual*Math.PI)*0.9:0)
+      +jugador.ataque*0.24+(agachado?0.12:0);
+    vistaArma.rotation.z=Math.sin(tiempo*1.6)*0.008+(jugador.velocidad>0.6?Math.cos(tiempo*8.2)*0.012:0);
+    return;
+  }
   camara.position.lerp(deseada,Math.min(dt*11,1));
   camara.lookAt(objetivo);
 }
@@ -4848,7 +5154,7 @@ const jugadoresRemotos=new Map();    // id -> {id,x,z,rot,nombre,grupo,visual,ve
 // ---------- Ambiente: hierba que se mece ----------
 let materialHierbaInst=null;
 {
-  const N=2600;
+  const N=4600;
   const geo=new THREE.PlaneGeometry(0.85,0.62);
   geo.translate(0,0.31,0);
   const texBriznas=texturaCanvas(128,(g,t)=>{
@@ -5013,10 +5319,6 @@ for(let i=0;i<6;i++){
   registrarInteractuable('cocina',x+1.9,z+0.6,'Cocinar en el fogón 🍳',{radio:3.4});
   crearBotin(x+1.8,z+1.2,['comida','municion','combustible'][entero(0,2)],entero(1,4));
 }
-// Espuma de la orilla
-const espuma=new THREE.Mesh(new THREE.PlaneGeometry(TAM,7),
-  new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.4,depthWrite:false}));
-espuma.rotation.x=-Math.PI/2;espuma.position.set(0,0.52,312);escena.add(espuma);
 
 // ---------- Game feel: destello, antorcha, pasos, gruñidos, música ----------
 const luzBocacha=new THREE.PointLight(0xffb84d,0,15,2);escena.add(luzBocacha);
@@ -5182,11 +5484,10 @@ function actualizarVehiculo(dt){
 
 // ---------- Mapa (tecla M, sin marcador del hijo) ----------
 function alternarMapa(){
-  if(panelAbierto==='mapaPanel'){
-    $('mapaPanel').style.display='none';panelAbierto=null;return;
-  }
+  if(panelAbierto==='mapaPanel'){cerrarPanel();return;}
   if(panelAbierto)$(panelAbierto).style.display='none';
-  panelAbierto='mapaPanel';
+  panelAbierto='mapaPanel';limpiarTeclas();
+  if(document.pointerLockElement===canvas)document.exitPointerLock();
   dibujarMapa();
   $('mapaPanel').style.display='block';
 }
@@ -5207,8 +5508,23 @@ function dibujarMapa(){
   g.strokeStyle='rgba(232,226,212,.14)';g.lineWidth=1;
   for(let i=1;i<8;i++){g.beginPath();g.moveTo(i*S/8,0);g.lineTo(i*S/8,S);g.stroke();
     g.beginPath();g.moveTo(0,i*S/8);g.lineTo(S,i*S/8);g.stroke();}
-  g.fillStyle='#dcc493';g.fillRect(0,pz(268),S,S-pz(268));          // playa
-  g.fillStyle='#1d7f9e';g.fillRect(0,pz(300),S,S-pz(300));          // mar
+  g.fillStyle='#155e7d';g.fillRect(0,0,S,S);                        // mar alrededor
+  g.beginPath();                                                    // isla
+  for(let i=0;i<=90;i++){
+    const ang=i/90*Math.PI*2;
+    const irregular=1+Math.sin(ang*3+1.3)*0.045+Math.sin(ang*5-0.6)*0.032+Math.sin(ang*9+2.1)*0.016;
+    const mx=px(Math.cos(ang)*ISLA.rx*irregular),mz=pz(Math.sin(ang)*ISLA.rz*irregular);
+    i?g.lineTo(mx,mz):g.moveTo(mx,mz);
+  }
+  g.closePath();g.fillStyle='#42563a';g.fill();
+  g.strokeStyle='#e6d3a0';g.lineWidth=5;g.stroke();                 // costa/playa
+  for(const zona of ZONAS_ISLA){                                    // dificultad
+    g.fillStyle=zona.color;g.beginPath();
+    g.arc(px(zona.x),pz(zona.z),zona.radio*escala,0,7);g.fill();
+    g.fillStyle='rgba(255,244,214,.92)';g.font='bold 11px system-ui';g.textAlign='center';
+    g.fillText(zona.nombre,px(zona.x),pz(zona.z)-4);
+    g.font='10px system-ui';g.fillText('dificultad '+zona.dificultad,px(zona.x),pz(zona.z)+10);
+  }
   g.strokeStyle='#4a4a4f';g.lineWidth=5;
   g.beginPath();g.moveTo(0,pz(0));g.lineTo(S,pz(0));g.stroke();     // carretera
   for(const pueblo of PUEBLOS){
@@ -5231,8 +5547,11 @@ function dibujarMapa(){
   g.fillText('✚ cementerio',px(86)+8,pz(128));
   g.fillText('⛰ túnel',px(272)-52,pz(64));
   g.fillStyle='#8affc1';g.font='bold 12px system-ui';
-  g.fillText('🕳 Cueva del Eco',px(248)-118,pz(96));
-  g.fillText('🕳 Cueva de los Caídos',px(-236)+8,pz(-196));
+  g.fillText('🕳 Cueva del Águila',px(232)-118,pz(82));
+  g.fillText('🕳 Cueva Profunda',px(-205)+8,pz(-168));
+  g.fillText('🕳 Cueva del Abismo',px(168)-40,pz(196)+18);
+  g.fillStyle='#ffe9b8';g.fillText('⛩ Montaña Sagrada · Templo',px(118)-70,pz(-172)-14);
+  g.fillStyle='#ffd98a';g.fillText('📡 Radar militar',px(238)-92,pz(-118));
   if(asentamiento){
     g.fillStyle='#ff9a3c';g.font='bold 13px system-ui';
     g.fillText('⌂ tu asentamiento',px(asentamiento.x)+7,pz(asentamiento.z));
@@ -5259,9 +5578,18 @@ function dibujarMapa(){
   // Niebla de guerra: lo no explorado queda tapado también en el mapa grande
   if(typeof celdasExploradas!=='undefined'){
     const tamCelda=S/32;
-    g.fillStyle='rgba(8,12,9,.97)';
+    g.fillStyle='rgba(8,12,9,.58)';
     for(let cy=0;cy<32;cy++)for(let cx=0;cx<32;cx++)
       if(!celdasExploradas[cy*32+cx])g.fillRect(cx*tamCelda,cy*tamCelda,tamCelda+1,tamCelda+1);
+    g.fillStyle='rgba(10,16,20,.88)';g.fillRect(8,S-118,196,110);
+    g.fillStyle='#ffe9b8';g.font='bold 12px system-ui';g.textAlign='left';
+    g.fillText('ISLA AMANECER · LEYENDA',16,S-100);
+    g.fillStyle='#f2ecd8';g.font='11px system-ui';
+    g.fillText('⌂ refugio   ✚ hospital   ★ comisaría',16,S-82);
+    g.fillText('⛽ gasolinera   🛒 centro comercial',16,S-65);
+    g.fillText('⚓ puerto   🕳 cueva   ⚠ zona peligrosa',16,S-48);
+    g.fillText('Dificultad: baja · media · alta · muy alta',16,S-31);
+    g.fillText('El mar rodea la isla: no hay salida nadando',16,S-14);
     g.fillStyle='rgba(255,233,184,.16)';
     for(let i=0;i<130;i++){
       const nx=Math.abs(Math.sin(i*91.7)*43758.5)%1,ny=Math.abs(Math.cos(i*57.3)*12543.8)%1;
@@ -5340,7 +5668,7 @@ function actualizarEventos(dt,esNoche){
   if(ahora>proximoClima){
     lloviendo=!lloviendo&&Math.random()<0.62;
     proximoClima=ahora+aleatorio(75,170);
-    if(lloviendo&&jugando)aviso('Empieza a llover sobre el valle…',3.6);
+    if(lloviendo&&jugando)aviso('Empieza a llover sobre la isla…',3.6);
   }
   if(!jugando||modoRed==='invitado'||ahora<proximoEvento)return;
   proximoEvento=ahora+aleatorio(150,260);
@@ -5435,17 +5763,14 @@ function actualizarAmbiente(dt,tiempo,esNoche){
     }
   }
   // Mar con olas y espuma que respira en la orilla
-  const mar=window.__mar;
-  if(mar&&((_tickMar++)%2===0)){ // olas a media frecuencia: no se nota
-    const pos=mar.geometry.attributes.position;
-    for(let i=0;i<pos.count;i++){
-      const x=pos.getX(i),y=pos.getY(i);
-      pos.setZ(i,Math.sin(x*0.045+tiempo*1.5)*0.32+Math.cos(y*0.06+tiempo*1.1)*0.26);
-    }
-    pos.needsUpdate=true;
+  if(window.__texAgua){ // corriente suave sin tocar vértices
+    window.__texAgua.offset.x=(tiempo*0.008)%1;
+    window.__texAgua.offset.y=(tiempo*0.005)%1;
   }
-  espuma.position.z=312+Math.sin(tiempo*0.55)*3.4;
-  espuma.material.opacity=0.3+Math.sin(tiempo*0.55+1.2)*0.16;
+  if(window.__espumaCosta)window.__espumaCosta.forEach((linea,i)=>{
+    linea.material.opacity=[0.5,0.32,0.18][i]*(0.75+0.25*Math.sin(tiempo*0.7+i*1.4));
+    const esc=1+Math.sin(tiempo*0.45+i)*0.004;linea.scale.set(esc,1,esc);
+  });
   // Polvo/hojas alrededor del jugador
   const foco=jugando?jugador:{x:-150,z:-55};
   for(let i=0;i<N_POLVO;i++){
@@ -6070,6 +6395,7 @@ function texturaSuave(){
 }
 const texSuave=texturaSuave();
 const bancosNiebla=[];
+// Niebla de altura en laderas y cumbres (sprites baratos, sin luces)
 for(let i=0;i<44;i++){
   const x=aleatorio(-300,300),z=aleatorio(-285,285);
   if(enZonaCueva(x,z)||enPuerto(x,z))continue;
@@ -6081,6 +6407,16 @@ for(let i=0;i<44;i++){
   escena.add(sprite);
   bancosNiebla.push(sprite);
   sprite.userData={vel:aleatorio(0.35,1.1),opacidadBase:aleatorio(0.1,0.24),fase:Math.random()*9};
+}
+for(const pico of PICOS)for(let i=0;i<3;i++){
+  const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:texSuave,
+    color:0xe8eef2,transparent:true,opacity:0,depthWrite:false}));
+  const ancho=aleatorio(70,130);
+  sprite.scale.set(ancho,ancho*0.18,1);
+  sprite.position.set(pico.x+aleatorio(-30,30),
+    alturaTerreno(pico.x,pico.z)+aleatorio(6,18),pico.z+aleatorio(-30,30));
+  escena.add(sprite);bancosNiebla.push(sprite);
+  sprite.userData={vel:aleatorio(0.2,0.55),opacidadBase:aleatorio(0.16,0.3),fase:Math.random()*9};
 }
 const rayosBosque=new THREE.Group();
 for(let i=0;i<26;i++){
@@ -6157,6 +6493,69 @@ function actualizarGraficosVivos(dt,tiempo,esNoche){
   if(ahora>relampagoHasta)luzRelampago.intensity=Math.max(0,luzRelampago.intensity-dt*14);
 }
 
+// ---------- Isla Amanecer: templo, radar, pantano y barricadas ----------
+{
+  const grupoZonas=new THREE.Group();escena.add(grupoZonas);
+  const yTemplo=alturaTerreno(118,-172);
+  const templo=new THREE.Group();templo.position.set(118,yTemplo,-172);
+  for(let nivel=0;nivel<3;nivel++)
+    templo.add(caja(MAT.hormigon,22-nivel*5,2.2,22-nivel*5,0,1.1+nivel*2.2,0));
+  for(const [px,pz] of [[-5,-5],[5,-5],[-5,5],[5,5]]){
+    const pilar=new THREE.Mesh(new THREE.CylinderGeometry(0.55,0.7,7,10),MAT.hormigon);
+    pilar.position.set(px,10,pz);pilar.castShadow=true;templo.add(pilar);
+  }
+  const tejadoTemplo=new THREE.Mesh(new THREE.ConeGeometry(10,4.5,4),
+    new THREE.MeshStandardMaterial({color:0x8a3b2e,roughness:.85,flatShading:true}));
+  tejadoTemplo.position.y=15.6;tejadoTemplo.rotation.y=Math.PI/4;
+  tejadoTemplo.castShadow=true;templo.add(tejadoTemplo);
+  const rTemplo=rotulo('⛩ TEMPLO','#ffe9b8','#3a2418');rTemplo.position.set(0,8.2,8.6);
+  templo.add(rTemplo);grupoZonas.add(templo);
+  const yRadar=alturaTerreno(238,-118);
+  const radar=new THREE.Group();radar.position.set(238,yRadar,-118);
+  const torre=new THREE.Mesh(new THREE.CylinderGeometry(0.5,1.5,22,8),MAT.metal);
+  torre.position.y=11;torre.castShadow=true;radar.add(torre);
+  const plato=new THREE.Mesh(new THREE.SphereGeometry(5.2,18,10,0,Math.PI*2,0,Math.PI*0.42),
+    new THREE.MeshStandardMaterial({color:0xd8d5cc,roughness:.55,metalness:.25,side:THREE.DoubleSide}));
+  plato.position.y=23.5;plato.rotation.x=Math.PI*0.72;radar.add(plato);
+  const rRadar=rotulo('📡 RADAR','#ffd98a','#20242a');rRadar.position.set(0,6,3);radar.add(rRadar);
+  grupoZonas.add(radar);window.__radarPlato=plato;
+  // Pantano sureste: agua turbia, juncos y niebla baja propia
+  for(let i=0;i<16;i++){
+    const x=185+aleatorio(-58,58),z=178+aleatorio(-46,46);
+    if(dIsla(x,z)>0.94)continue;
+    const charca=new THREE.Mesh(new THREE.CircleGeometry(aleatorio(5,13),20),
+      new THREE.MeshPhysicalMaterial({color:0x3d5a44,roughness:.08,clearcoat:1,
+        transparent:true,opacity:.88}));
+    charca.rotation.x=-Math.PI/2;
+    charca.position.set(x,alturaTerreno(x,z)+0.16,z);grupoZonas.add(charca);
+    for(let j=0;j<7;j++){
+      const junco=new THREE.Mesh(new THREE.CylinderGeometry(0.025,0.045,aleatorio(1.2,2.1),5),
+        new THREE.MeshStandardMaterial({color:0x5a7a3a,roughness:1}));
+      junco.position.set(x+aleatorio(-6,6),alturaTerreno(x,z)+0.7,z+aleatorio(-6,6));
+      junco.rotation.z=aleatorio(-0.16,0.16);grupoZonas.add(junco);
+    }
+  }
+  // Barricadas, sangre y bidones: ambiente oscuro de las referencias
+  const matSangreSuelo=new THREE.MeshBasicMaterial({color:0x4a0d0a,transparent:true,
+    opacity:.62,depthWrite:false});
+  for(const pueblo of PUEBLOS)for(let i=0;i<9;i++){
+    const ang=i/9*Math.PI*2+pueblo.nivel;
+    const x=pueblo.x+Math.cos(ang)*pueblo.radio*0.72,
+          z=pueblo.z+Math.sin(ang)*pueblo.radio*0.72,y=alturaTerreno(x,z);
+    const barricada=new THREE.Group();barricada.position.set(x,y,z);
+    barricada.rotation.y=ang+Math.PI/2;
+    for(let t=0;t<4;t++){
+      const tablon=caja(MAT.madera,4.6,0.34,0.14,0,0.45+t*0.42,0);
+      tablon.rotation.z=aleatorio(-0.06,0.06);barricada.add(tablon);
+    }
+    for(const lado of[-1.9,1.9])barricada.add(caja(MAT.madera,0.24,2.1,0.24,lado,1.0,0.16));
+    grupoZonas.add(barricada);
+    const mancha=new THREE.Mesh(new THREE.CircleGeometry(aleatorio(0.8,1.9),14),matSangreSuelo);
+    mancha.rotation.x=-Math.PI/2;mancha.position.set(x+aleatorio(-3,3),y+0.09,z+aleatorio(-3,3));
+    mancha.scale.y=0.62;grupoZonas.add(mancha);
+  }
+  window.__grupoZonas=grupoZonas;
+}
 // ---------- Botín nuevo sincronizado con invitados ----------
 function crearBotinSincronizado(x,z,tipo,cantidad){
   const botin=crearBotin(x,z,tipo,cantidad);
@@ -7866,7 +8265,7 @@ function contenedorArdiendo(x,z,rotY,color){
       ctx.beginPath();ctx.arc(aleatorio(0,t),aleatorio(0,t),aleatorio(5,30),0,7);ctx.fill();
     }
     ctx.fillStyle='rgba(255,255,255,.72)';ctx.font='bold 30px sans-serif';
-    ctx.fillText('VALLE CARGO',18,52);
+    ctx.fillText('AMANECER CARGO',18,52);
   },2,1);
   const chapa=new THREE.MeshStandardMaterial({map:texChapa,roughness:.72,metalness:.35});
   const cuerpo=caja(chapa,6.1,2.6,2.45,0,1.32,0);g.add(cuerpo);
@@ -7978,7 +8377,7 @@ function cocheArdiendo(x,z,rotY){
   detalleVivo.conteos.charcos=charcos.length;
 
   // Grafitis nuevos en fachadas
-  const frasesGrafiti=['NO SALIR','SOS','EVACUADOS','EL VALLE RESISTE','BUSCO A MI HIJO',
+  const frasesGrafiti=['NO SALIR','SOS','EVACUADOS','LA ISLA RESISTE','BUSCO A MI HIJO',
     'NO BEBER','PELIGRO','VOLVEREMOS','SIN GASOLINA','DIOS NOS MIRE'];
   const coloresGrafiti=['#e84a4a','#f2c23a','#4ab8e8','#e8e2d4','#7ae88a'];
   let grafitis=0;
@@ -8443,7 +8842,7 @@ function cuidarPerro(){
   if(animal.vida<92&&inventario.comida>0){
     inventario.comida--;animal.vida=Math.min(100,animal.vida+34);
     aviso('🍗 Alimentas a Toby: recupera fuerzas y mueve la cola.',3.6);
-  }else aviso('🐕 Acaricias a Toby. No piensa dejarte solo en este valle.',3.4);
+  }else aviso('🐕 Acaricias a Toby. No piensa dejarte solo en esta isla.',3.4);
   estallar(animal.x,alturaTerreno(animal.x,animal.z)+1,animal.z,0xff9ab0,14,1.4,1.8);
   sonido('ladrido');
 }
@@ -8922,7 +9321,7 @@ const _perf={
 };
 const _vLuzTmp=new THREE.Vector3(),_vLuzTmp2=new THREE.Vector3();
 function _limiteLuces(){
-  return ajustes.graficos==='baja'?6:ajustes.graficos==='media'?9:12;
+  return ajustes.graficos==='baja'?6:ajustes.graficos==='media'?9:11;
 }
 function _escanearLuces(){
   _perf.luces.length=0;
@@ -8940,7 +9339,7 @@ function _trocearInstanciada(malla){
   const total=malla.count;
   if(total<250||malla.userData._troceada)return;
   const padre=malla.parent;if(!padre)return;
-  const CELDA=96;
+  const CELDA=64;
   const celdas=new Map();
   const m4=new THREE.Matrix4(),pos=new THREE.Vector3(),
         cua=new THREE.Quaternion(),esc=new THREE.Vector3();
@@ -8959,7 +9358,7 @@ function _trocearInstanciada(malla){
   const trozos=[];
   for(const indices of celdas.values()){
     const trozo=new THREE.InstancedMesh(malla.geometry,malla.material,indices.length);
-    trozo.castShadow=malla.castShadow;
+    trozo.castShadow=malla.castShadow&&radioGeo>1.7;
     trozo.receiveShadow=malla.receiveShadow;
     trozo.frustumCulled=true;
     let cx=0,cz=0;
@@ -9018,7 +9417,7 @@ function _aplicarFraccionVeg(){
 // recalculaba la matriz de todos cada frame. Lo que no se mueve (edificios,
 // atrezo, vegetación troceada…) se congela; entidades y efectos siguen vivos.
 function _raicesDinamicas(){
-  const raices=[grupoJugador];
+  const raices=[grupoJugador,camara]; // cámara+viewmodel nunca se congelan
   const meter=(lista,clave='grupo')=>{for(const e of lista||[])if(e&&e[clave])raices.push(e[clave]);};
   meter(zombis);meter(supervivientes);meter(animales);meter(saqueadores);
   meter(cochesColocados);meter(botines);meter(cajasMovibles);meter(pings);
@@ -9058,7 +9457,7 @@ function congelarEstaticos(tiempo){
   // Luces y cámara de sombras se mueven con el jugador: nunca congelar luces
   let congelados=0;
   escena.traverse(o=>{
-    if(o===escena||o.isLight||dinamicos.has(o)||o.userData._congelado)return;
+    if(o===escena||o.isLight||o.isCamera||dinamicos.has(o)||o.userData._congelado)return;
     o.updateMatrix();
     o.matrixAutoUpdate=false;
     o.userData._congelado=true;
@@ -9102,7 +9501,7 @@ function actualizarCullingDistancia(tiempo){
   _perf.ultimoCulling=tiempo;
   const foco=jugando?jugador:{x:camara.position.x,z:camara.position.z};
   const q=ajustes.graficos;
-  const dEdificio=q==='baja'?230:q==='media'?290:350;
+  const dEdificio=q==='baja'?220:q==='media'?275:325;
   const dCoche=q==='baja'?170:q==='media'?215:260;
   const dFarola=q==='baja'?130:q==='media'?175:220;
   const cerca=(x,z,d)=>{const dx=x-foco.x,dz=z-foco.z;return dx*dx+dz*dz<d*d;};
@@ -9114,13 +9513,13 @@ function actualizarCullingDistancia(tiempo){
   const factorProp=q==='baja'?0.62:q==='media'?0.82:1;
   for(const prop of propsCC0)
     prop.grupo.visible=cerca(prop.x,prop.z,prop.distancia*factorProp);
-  const dTrozoPequeno=q==='baja'?150:q==='media'?200:255;
-  const dTrozoGrande=q==='baja'?230:q==='media'?290:360;
+  const dTrozoPequeno=q==='baja'?125:q==='media'?160:185;
+  const dTrozoGrande=q==='baja'?175:q==='media'?205:232;
   for(const trozo of _trozosInstanciados)
     trozo.visible=cerca(trozo.userData._centroX,trozo.userData._centroZ,
       trozo.userData._esGrande?dTrozoGrande:dTrozoPequeno);
   // Atrezo pequeño: a 120 m un bidón o una maceta ya no se distingue
-  const dPequena=q==='baja'?75:q==='media'?100:125;
+  const dPequena=q==='baja'?70:q==='media'?92:112;
   const dMediana=q==='baja'?120:q==='media'?155:195;
   for(const entrada of _mallasPequenas){
     const limite=entrada.radio<0.9?dPequena:dMediana;
@@ -9133,11 +9532,10 @@ function _pixelRatioBase(){
   return q==='baja'?1:q==='media'?Math.min(devicePixelRatio,1.5):Math.min(devicePixelRatio,2);
 }
 function _aplicarNivelDinamico(){
-  const factores=[1,0.8,0.65,0.5];
-  renderer.setPixelRatio(Math.max(0.6,_pixelRatioBase()*factores[_perf.nivelDinamico]));
-  // En el escalón 2+ la sombra baja a 1024 (sigue habiendo sombras en Alta)
+  const factores=[1,0.88,0.76,0.64,0.52];
+  renderer.setPixelRatio(Math.max(0.55,_pixelRatioBase()*factores[_perf.nivelDinamico]));
   if(ajustes.graficos==='alta'&&sol.shadow&&sol.shadow.mapSize){
-    const tam=_perf.nivelDinamico>=2?1024:2048;
+    const tam=_perf.nivelDinamico>=3?1024:_perf.nivelDinamico>=2?1536:2048;
     if(sol.shadow.mapSize.x!==tam){
       sol.shadow.mapSize.set(tam,tam);
       if(sol.shadow.map){sol.shadow.map.dispose();sol.shadow.map=null;}
@@ -9155,14 +9553,14 @@ function actualizarCalidadDinamica(dtCrudo){
   _perf.fpsEMA+= (Math.min(fps,120)-_perf.fpsEMA)*Math.min(1,dtReal*0.6+0.03);
   // Gracia inicial: compilar shaders y cargar GLB no debe bajar la calidad
   if(performance.now()/1000-_perf.arranque<5)return;
-  if(_perf.fpsEMA<30){
+  if(_perf.fpsEMA<34){
     _perf.tiempoBajo+=dtCrudo;_perf.tiempoAlto=0;
-    if(_perf.tiempoBajo>4&&_perf.nivelDinamico<3){
+    if(_perf.tiempoBajo>3&&_perf.nivelDinamico<4){
       _perf.nivelDinamico++;_perf.tiempoBajo=0;_aplicarNivelDinamico();
     }
-  }else if(_perf.fpsEMA>55){
+  }else if(_perf.fpsEMA>57){
     _perf.tiempoAlto+=dtCrudo;_perf.tiempoBajo=0;
-    if(_perf.tiempoAlto>12&&_perf.nivelDinamico>0){
+    if(_perf.tiempoAlto>10&&_perf.nivelDinamico>0){
       _perf.nivelDinamico--;_perf.tiempoAlto=0;_aplicarNivelDinamico();
     }
   }else{_perf.tiempoBajo=0;_perf.tiempoAlto=0;}
@@ -9328,6 +9726,7 @@ function sincronizarAjustesUI(){
   $('ajAmbiente').value=Math.round(ajustes.ambiente*100);
   $('ajSensibilidad').value=Math.round(ajustes.sensibilidad*100);
   $('ajGraficos').value=ajustes.graficos;
+  const selVista=$('ajVista');if(selVista)selVista.value=ajustes.vista;
   refrescarListaTeclas();
 }
 function abrirPausa(){
@@ -9339,17 +9738,19 @@ function abrirPausa(){
   $('pausa').style.display='flex';
   if(document.pointerLockElement===canvas)document.exitPointerLock();
 }
-function cerrarPausa(){
+function cerrarPausa(recapturar=true){
   enPausa=false;$('pausa').style.display='none';$('ajustes').style.display='none';
-  canvas.requestPointerLock();
+  if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
+  limpiarTeclas();
+  if(recapturar)recapturarRaton();
 }
 function alternarPausa(){enPausa?cerrarPausa():abrirPausa();}
 document.addEventListener('pointerlockchange',()=>{
   // Escape sale del pointer lock: eso abre el menú de pausa
   if(jugando&&!enPausa&&document.pointerLockElement!==canvas&&!panelAbierto&&!escribiendoChat)
-    setTimeout(()=>{if(jugando&&!enPausa&&document.pointerLockElement!==canvas)abrirPausa();},60);
+    setTimeout(()=>{if(jugando&&!enPausa&&document.pointerLockElement!==canvas&&!panelAbierto)abrirPausa();},60);
 });
-$('btnContinuarPausa').addEventListener('click',cerrarPausa);
+$('btnContinuarPausa').addEventListener('click',()=>cerrarPausa(true));
 $('btnAjustes').addEventListener('click',()=>{
   $('pausa').style.display='none';sincronizarAjustesUI();$('ajustes').style.display='flex';});
 $('btnVolverAjustes').addEventListener('click',()=>{
@@ -9363,6 +9764,8 @@ $('ajSensibilidad').addEventListener('input',e=>{
   ajustes.sensibilidad=e.target.value/100;guardarAjustes();});
 $('ajGraficos').addEventListener('change',e=>{
   ajustes.graficos=e.target.value;guardarAjustes();aplicarGraficos();});
+$('ajVista').addEventListener('change',e=>{
+  ajustes.vista=e.target.value;guardarAjustes();camPitch=0.34;aplicarVista();});
 aplicarGraficos();
 // Gancho de depuración para verificar controles
 window.__controles={interactuar,recargar,abrirPausa,cerrarPausa,
@@ -9529,7 +9932,8 @@ function empezarPartida(mensaje){
   revelarZona(jugador.x,jugador.z,58);dibujarMinimapa(0);
   aviso(mensaje,5.5);
   tutorialPaso=0;setTimeout(mostrarTutorial,1600);
-  canvas.requestPointerLock();
+  if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
+  aplicarVista();recapturarRaton();
 }
 $('btnJugar').addEventListener('click',()=>{
   modoRed='solo';

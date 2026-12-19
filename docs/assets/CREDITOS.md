@@ -85,3 +85,10 @@ detallados.
 - **Kenney — Animated Characters: Survivors** (CC0): el pack oficial solo
   incluye FBX, sin GLB, así que no se usa en la versión web. Para Unity
   sí sirve tal cual.
+
+- **Modelos propios en código (Isla Amanecer, 19/12/2026)**: personajes,
+  zombis hinchado/acechador/púas/mutante, armas en primera persona, templo,
+  radar, pantano, barricadas e isla están diseñados en código propio dentro
+  de `3d.html`, sin assets de terceros. Blender no estaba instalado en el
+  entorno y su descarga oficial gratuita devolvió 403 por el proxy, así que
+  no se usó en esta pasada; nada de pago.
