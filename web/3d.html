@@ -417,6 +417,7 @@ const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 renderer.setSize(innerWidth,innerHeight);
 renderer.shadowMap.enabled=true;
+renderer.shadowMap.autoUpdate=false; // se pide a media frecuencia en el bucle
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure=1.38;
@@ -2074,17 +2075,25 @@ function estallar(x,y,z,colorHex,n=14,velocidad=3.4,gravedad=-6){
       vz:aleatorio(-1,1)*velocidad,vida:aleatorio(0.4,1),gravedad,r:color.r,g:color.g,b:color.b});
   }
 }
+let _particulasActivas=false;
 function actualizarParticulas(dt){
+  if(!particulas.length){
+    if(_particulasActivas){_particulasActivas=false;
+      geoParticulas.setDrawRange(0,0);}
+    return;
+  }
+  _particulasActivas=true;
   for(let i=particulas.length-1;i>=0;i--){
     const p=particulas[i];p.vida-=dt;
-    if(p.vida<=0){particulas.splice(i,1);continue;}
+    if(p.vida<=0){particulas[i]=particulas[particulas.length-1];particulas.pop();continue;}
     p.vy+=p.gravedad*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;
   }
-  for(let i=0;i<MAX_PARTICULAS;i++){
+  for(let i=0;i<particulas.length;i++){
     const p=particulas[i];
-    posParticulas[i*3]=p?p.x:0;posParticulas[i*3+1]=p?p.y:-50;posParticulas[i*3+2]=p?p.z:0;
-    if(p){colParticulas[i*3]=p.r;colParticulas[i*3+1]=p.g;colParticulas[i*3+2]=p.b;}
+    posParticulas[i*3]=p.x;posParticulas[i*3+1]=p.y;posParticulas[i*3+2]=p.z;
+    colParticulas[i*3]=p.r;colParticulas[i*3+1]=p.g;colParticulas[i*3+2]=p.b;
   }
+  geoParticulas.setDrawRange(0,particulas.length);
   geoParticulas.attributes.position.needsUpdate=true;
   geoParticulas.attributes.color.needsUpdate=true;
 }
@@ -3559,21 +3568,32 @@ function aviso(texto,segundos=3.4){
   avisoHasta=performance.now()+segundos*1000;
 }
 function objetivo(texto){$('objetivoTexto').textContent=texto;}
+const _hudCache={};
+function _hudTexto(id,valor){
+  if(_hudCache[id]!==valor){_hudCache[id]=valor;$(id).textContent=valor;}
+}
+function _hudHTML(id,valor){
+  if(_hudCache[id]!==valor){_hudCache[id]=valor;$(id).innerHTML=valor;}
+}
+function _hudBarra(id,valor){
+  const v=Math.round(limitar(valor,0,100)*2)/2;
+  if(_hudCache[id]!==v){_hudCache[id]=v;$(id).style.width=v+'%';}
+}
 function actualizarHUD(horaDecimal,dia){
-  $('bVida').style.width=limitar(jugador.vida,0,100)+'%';
-  $('bHambre').style.width=limitar(jugador.hambre,0,100)+'%';
-  $('bSed').style.width=limitar(jugador.sed,0,100)+'%';
-  $('bEnergia').style.width=limitar(jugador.energia,0,100)+'%';
+  _hudBarra('bVida',jugador.vida);
+  _hudBarra('bHambre',jugador.hambre);
+  _hudBarra('bSed',jugador.sed);
+  _hudBarra('bEnergia',jugador.energia);
   const defArma=ARMAS[jugador.arma];
-  $('armaNombre').textContent=defArma.nombre;
-  $('municion').innerHTML=defArma.fuego
+  _hudTexto('armaNombre',defArma.nombre);
+  _hudHTML('municion',defArma.fuego
     ?`${cargadores[jugador.arma]} <small>/ ${inventario[defArma.municion]} de reserva · R recargar</small>`
-    :'∞ <small>golpes</small>';
-  $('ranuras').innerHTML=ORDEN_ARMAS.map((a,i)=>armasPoseidas.has(a)
-    ?`<b class="${jugador.arma===a?'activa':''}">${i+1} ${ARMAS[a].nombre.split(' ')[0]}</b>`:'').join('');
+    :'∞ <small>golpes</small>');
+  _hudHTML('ranuras',ORDEN_ARMAS.map((a,i)=>armasPoseidas.has(a)
+    ?`<b class="${jugador.arma===a?'activa':''}">${i+1} ${ARMAS[a].nombre.split(' ')[0]}</b>`:'').join(''));
   // Misión actual bajo el objetivo
   const pm=progresoMision();
-  $('mision').textContent=pm?`◆ Misión: ${pm.mision.texto} (${pm.valor}/${pm.mision.meta})`:'◆ Misiones completadas';
+  _hudTexto('mision',pm?`◆ Misión: ${pm.mision.texto} (${pm.valor}/${pm.mision.meta})`:'◆ Misiones completadas');
   // Vida del equipo en cooperativo
   const equipoEl=$('equipo');
   if(modoRed==='solo'){equipoEl.style.display='none';}
@@ -3581,9 +3601,9 @@ function actualizarHUD(horaDecimal,dia){
     equipoEl.style.display='block';
     const filas=[{nombre:miNombre+' (tú)',vida:jugador.vida,caido:jugador.caido},
       ...[...jugadoresRemotos.values()].map(r=>({nombre:r.nombre,vida:r.vida??100,caido:r.caido}))];
-    $('listaEquipo').innerHTML=filas.map(f=>
+    _hudHTML('listaEquipo',filas.map(f=>
       `<div class="companero${f.caido?' caido':''}">${f.caido?'✚ ':''}${f.nombre}${f.caido?' — ¡CAÍDO!':''}
-       <div class="fondo"><div class="relleno" style="width:${limitar(f.vida,0,100)}%"></div></div></div>`).join('');
+       <div class="fondo"><div class="relleno" style="width:${Math.round(limitar(f.vida,0,100))}%"></div></div></div>`).join(''));
   }
   // Barra de vida del jefe cuando está cerca
   const jefe=zombis.find(z=>z.tipo==='jefe');
@@ -3592,10 +3612,10 @@ function actualizarHUD(horaDecimal,dia){
     jefeEl.style.display='block';
     $('jefeRelleno').style.width=limitar(jefe.vida/620*100,0,100)+'%';
   }else jefeEl.style.display='none';
-  $('nivel').innerHTML=`⭐ Nivel <b>${progreso.nivel}</b> · ${Math.floor(progreso.xp)}/${progreso.nivel*100} XP`;
+  _hudHTML('nivel',`⭐ Nivel <b>${progreso.nivel}</b> · ${Math.floor(progreso.xp)}/${progreso.nivel*100} XP`);
   const hh=Math.floor(horaDecimal),mm=Math.floor((horaDecimal-hh)*60);
-  $('hora').textContent=String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0');
-  $('dia').textContent='Día '+dia;
+  _hudTexto('hora',String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0'));
+  _hudTexto('dia','Día '+dia);
   // Brújula: rumbo de la cámara
   const rumbo=((-camYaw*180/Math.PI)%360+360)%360;
   $('brujulaCinta').style.transform=`translateX(${-rumbo*2-720+210}px)`;
@@ -4129,7 +4149,14 @@ function actualizarZonas(dt,tiempo){
 
 // Interacción contextual con F
 let interaccionActual=null;
+let _ultimaDeteccion=0,_ultimaDetX=1e9,_ultimaDetZ=1e9;
 function detectarInteraccion(){
+  // Caché: si apenas te has movido y hace <0,12 s, el resultado no cambia.
+  // (Un teletransporte o paso grande invalida la caché al instante.)
+  const _ahoraDet=performance.now()/1000;
+  if(_ahoraDet-_ultimaDeteccion<0.12
+     &&Math.abs(jugador.x-_ultimaDetX)<0.35&&Math.abs(jugador.z-_ultimaDetZ)<0.35)return;
+  _ultimaDeteccion=_ahoraDet;_ultimaDetX=jugador.x;_ultimaDetZ=jugador.z;
   let mejor=null,mejorDist=4.2;
   if(!jugador.caido)for(const remoto of jugadoresRemotos.values()){
     if(!remoto.caido)continue;
@@ -4314,9 +4341,12 @@ const PALETAS=[
   {hora:21.5,arriba:0x060d1f,abajo:0x16233c,sol:0x8fb4e8,intensidad:0,   ambiente:0.16,niebla:0x101c2c,exposicion:0.82},
   {hora:24, arriba:0x060d1f,abajo:0x16233c,sol:0x8fb4e8,intensidad:0,   ambiente:0.16,niebla:0x101c2c,exposicion:0.82}
 ];
+const _colorTmpA=new THREE.Color(),_colorTmpB=new THREE.Color(),_colorTmpC=new THREE.Color();
 function mezclarColor(a,b,t){
-  return new THREE.Color(a).lerp(new THREE.Color(b),t);
+  // Sin asignaciones por frame: devuelve un temporal que hay que copiar al usarlo
+  return _colorTmpA.setHex(a).lerp(_colorTmpB.setHex(b),t);
 }
+const _dirSolTmp=new THREE.Vector3();let _eraNoche=null;
 function actualizarCielo(dt){
   horaDecimal+=dt/75;               // 1 hora de juego ≈ 75 segundos reales
   if(horaDecimal>=24){horaDecimal-=24;dia++;
@@ -4325,19 +4355,19 @@ function actualizarCielo(dt){
   while(i<PALETAS.length-2&&PALETAS[i+1].hora<horaDecimal)i++;
   const a=PALETAS[i],b=PALETAS[i+1];
   const t=limitar((horaDecimal-a.hora)/Math.max(b.hora-a.hora,0.01),0,1);
-  cielo.material.uniforms.arriba.value=mezclarColor(a.arriba,b.arriba,t);
-  cielo.material.uniforms.abajo.value=mezclarColor(a.abajo,b.abajo,t);
-  cielo.material.uniforms.solColor.value=mezclarColor(a.sol,b.sol,t);
+  cielo.material.uniforms.arriba.value.copy(mezclarColor(a.arriba,b.arriba,t));
+  cielo.material.uniforms.abajo.value.copy(mezclarColor(a.abajo,b.abajo,t));
+  cielo.material.uniforms.solColor.value.copy(mezclarColor(a.sol,b.sol,t));
   escena.fog.color.copy(mezclarColor(a.niebla,b.niebla,t));
   const amanecer=Math.max(0,1-Math.abs(horaDecimal-7.2)/1.6);
   escena.fog.density=(horaDecimal>20.5||horaDecimal<5.5?0.0042:0.00155+amanecer*0.0017)*(window.__factorNiebla||1);
   renderer.toneMappingExposure=a.exposicion+(b.exposicion-a.exposicion)*t;
   ambiente.intensity=a.ambiente+(b.ambiente-a.ambiente)*t;
-  ambiente.color.copy(mezclarColor(a.abajo,b.abajo,t)).lerp(new THREE.Color(0xffffff),0.35);
+  ambiente.color.copy(mezclarColor(a.abajo,b.abajo,t)).lerp(_colorTmpC.setHex(0xffffff),0.35);
   rebote.intensity=0.08+(a.intensidad+(b.intensidad-a.intensidad)*t)*0.11;
   rebote.color.copy(mezclarColor(a.sol,b.sol,t));
   const anguloSol=(horaDecimal-6)/12*Math.PI;      // sale a las 6, se pone a las 18
-  const dirSol=new THREE.Vector3(Math.cos(anguloSol)*0.85,Math.sin(anguloSol),0.38).normalize();
+  const dirSol=_dirSolTmp.set(Math.cos(anguloSol)*0.85,Math.sin(anguloSol),0.38).normalize();
   cielo.material.uniforms.solDir.value.copy(dirSol);
   const intensidad=a.intensidad+(b.intensidad-a.intensidad)*t;
   sol.intensity=intensidad;
@@ -4349,23 +4379,45 @@ function actualizarCielo(dt){
   luna.intensity=esNoche?0.5:0;
   luna.position.set(foco.x-90,150,foco.z-60);
   estrellas.material.opacity=esNoche?0.9:0;
-  for(const mat of ventanas)mat.emissiveIntensity=esNoche?1.5:0;
-  for(const mat of farolas)mat.emissiveIntensity=esNoche?2.6:0;
-  for(const luz of lucesPueblo)luz.intensity=esNoche?320:0;
+  if(esNoche!==_eraNoche){_eraNoche=esNoche;
+    for(const mat of ventanas)mat.emissiveIntensity=esNoche?1.5:0;
+    for(const mat of farolas)mat.emissiveIntensity=esNoche?2.6:0;
+    for(const luz of lucesPueblo)luz.intensity=esNoche?320:0;
+  }
   return esNoche;
 }
 
 // ---------- Actualización de entidades ----------
+// Rejilla espacial: solo se comprueban los colisionadores de la celda y vecinas
+// (antes cada entidad recorría TODOS los colisionadores del valle cada frame).
+let _rejillaCol=null,_rejillaColN=-1;
+function _construirRejillaCol(){
+  _rejillaCol=new Map();_rejillaColN=colisionadores.length;
+  for(const c of colisionadores){
+    const clave=Math.floor(c.x/16)+','+Math.floor(c.z/16);
+    let lista=_rejillaCol.get(clave);
+    if(!lista){lista=[];_rejillaCol.set(clave,lista);}
+    lista.push(c);
+  }
+}
 function moverConColisiones(entidad,dx,dz){
   entidad.x=limitar(entidad.x+dx,-TAM/2+12,TAM/2-12);
   entidad.z=limitar(entidad.z+dz,-TAM/2+12,TAM/2-12);
-  for(const c of colisionadores){
-    if(c.activo===false)continue;
-    const ddx=entidad.x-c.x,ddz=entidad.z-c.z;
-    const dist=Math.hypot(ddx,ddz),minimo=c.r+0.45;
-    if(dist>0.01&&dist<minimo){
-      entidad.x=c.x+ddx/dist*minimo;
-      entidad.z=c.z+ddz/dist*minimo;
+  if(!_rejillaCol||_rejillaColN!==colisionadores.length)_construirRejillaCol();
+  const cx=Math.floor(entidad.x/16),cz=Math.floor(entidad.z/16);
+  for(let gx=cx-1;gx<=cx+1;gx++)for(let gz=cz-1;gz<=cz+1;gz++){
+    const lista=_rejillaCol.get(gx+','+gz);if(!lista)continue;
+    for(const c of lista){
+      if(c.activo===false)continue;
+      const ddx=entidad.x-c.x,ddz=entidad.z-c.z;
+      const minimo=c.r+0.45;
+      if(ddx>minimo||ddx<-minimo||ddz>minimo||ddz<-minimo)continue;
+      const dist2=ddx*ddx+ddz*ddz;
+      if(dist2>0.0001&&dist2<minimo*minimo){
+        const dist=Math.sqrt(dist2);
+        entidad.x=c.x+ddx/dist*minimo;
+        entidad.z=c.z+ddz/dist*minimo;
+      }
     }
   }
 }
@@ -4438,8 +4490,19 @@ function actualizarJugador(dt,tiempo){
     jugador.vida=Math.min(100,jugador.vida+dt*0.55);
   detectarInteraccion();
 }
-function actualizarZombis(dt,tiempo,esNoche){
+function actualizarZombis(dtBase,tiempo,esNoche){
   for(const zombi of zombis){
+    let dt=dtBase;
+    // Rendimiento: lejos del jugador la IA corre a 1/4 de frecuencia con el
+    // dt acumulado (misma simulación, menos CPU) y no se anima el cuerpo.
+    const _dFoco=Math.hypot(zombi.x-jugador.x,zombi.z-jugador.z);
+    zombi.grupo.visible=_dFoco<185;
+    if(_dFoco>95&&zombi.estado!=='persiguiendo'){
+      zombi._dtAcum=(zombi._dtAcum||0)+dt;
+      zombi._tick=(zombi._tick||0)+1;
+      if(zombi._tick%4!==0)continue;
+      dt=zombi._dtAcum;zombi._dtAcum=0;
+    }
     // Objetivo: el jugador más cercano, sea el local o un invitado cooperativo
     let presa=jugador.caido?null:jugador;
     let distJugador=presa?distancia2D(zombi,jugador):1e9;
@@ -4487,7 +4550,7 @@ function actualizarZombis(dt,tiempo,esNoche){
       alturaSuelo(zombi.x,zombi.z)+Math.abs(Math.sin(tiempo*3.4+zombi.fase))*0.05,zombi.z);
     zombi.grupo.rotation.z=Math.sin(tiempo*2.6+zombi.fase)*0.045;  // tambaleo
     zombi.ataqueVisual=Math.max(0,(zombi.ataqueVisual||0)-dt*3.2);
-    animarHumanoide(zombi.visual,zombi.velocidadActual,tiempo+zombi.fase,zombi.ataqueVisual);
+    if(_dFoco<120)animarHumanoide(zombi.visual,zombi.velocidadActual,tiempo+zombi.fase,zombi.ataqueVisual);
   }
 }
 function actualizarSupervivientes(dt,tiempo){
@@ -4548,9 +4611,13 @@ function actualizarSupervivientes(dt,tiempo){
       s.grupo.rotation.y=rumbo;velocidadActual=0.9;
     }
     s.grupo.position.set(s.x,alturaSuelo(s.x,s.z),s.z);
-    if(s.glb){
-      reproducir(s,velocidadActual>5.4?'sprint':(velocidadActual>0.4?'walk':'idle'));
-    }else animarHumanoide(s.visual,velocidadActual,tiempo+s.fase);
+    const _dSup=Math.hypot(s.x-jugador.x,s.z-jugador.z);
+    s.grupo.visible=_dSup<185;
+    if(_dSup<120){
+      if(s.glb){
+        reproducir(s,velocidadActual>5.4?'sprint':(velocidadActual>0.4?'walk':'idle'));
+      }else animarHumanoide(s.visual,velocidadActual,tiempo+s.fase);
+    }
   }
   // Producción del asentamiento: huertos + agricultores
   if(asentamiento){
@@ -4585,6 +4652,7 @@ function actualizarSupervivientes(dt,tiempo){
 }
 
 // ---------- Cámara ----------
+const _camObjetivo=new THREE.Vector3(),_camDeseada=new THREE.Vector3();
 function actualizarCamara(dt,tiempo){
   if(!jugando){
     // Plano cinematográfico sobre Villa Esperanza tras el título
@@ -4608,9 +4676,9 @@ function actualizarCamara(dt,tiempo){
   const hombro=apuntando?0.72:0;   // cámara sobre el hombro derecho al apuntar
   const lateral={x:-dirCam.z*hombro,z:dirCam.x*hombro};
   const alturaOjo=agachado?1.28:1.72;
-  const objetivo=new THREE.Vector3(jugador.x+temblor+lateral.x+dirCam.x*(apuntando?3.2:0),
+  const objetivo=_camObjetivo.set(jugador.x+temblor+lateral.x+dirCam.x*(apuntando?3.2:0),
     jugador.y+alturaOjo+balanceo+retroceso*0.35,jugador.z+lateral.z+dirCam.z*(apuntando?3.2:0));
-  const deseada=new THREE.Vector3(
+  const deseada=_camDeseada.set(
     jugador.x+lateral.x+Math.sin(camYaw)*Math.cos(camPitch)*distancia,
     jugador.y+alturaOjo+balanceo+Math.sin(camPitch+retroceso*0.06)*distancia,
     jugador.z+lateral.z+Math.cos(camYaw)*Math.cos(camPitch)*distancia);
@@ -5153,6 +5221,8 @@ function actualizarEventos(dt,esNoche){
 }
 
 // ---------- Actualización de ambiente y game feel ----------
+const _colorNubeDorado=new THREE.Color(0xffc98f);
+let _tickMar=0;
 function actualizarAmbiente(dt,tiempo,esNoche){
   for(let i=cadaveres.length-1;i>=0;i--){
     const c=cadaveres[i];c.tiempo+=dt;
@@ -5184,8 +5254,8 @@ function actualizarAmbiente(dt,tiempo,esNoche){
     if(n.g.position.x>560)n.g.position.x=-560;
     if(lloviendo)n.mat.color.setHex(0x7e8894);
     else if(esNoche)n.mat.color.setHex(0x323e4c);
-    else n.mat.color.setHex(0xffffff).lerp(new THREE.Color(0xffc98f),limitar(doradoNubes,0,1)*0.75);
-    n.mat.emissive=new THREE.Color(0xff9a5a);
+    else n.mat.color.setHex(0xffffff).lerp(_colorNubeDorado,limitar(doradoNubes,0,1)*0.75);
+    n.mat.emissive.setHex(0xff9a5a);
     n.mat.emissiveIntensity=limitar(doradoNubes,0,1)*0.22;
     n.mat.opacity=lloviendo?0.95:0.84;
   }
@@ -5213,7 +5283,7 @@ function actualizarAmbiente(dt,tiempo,esNoche){
   }
   // Mar con olas y espuma que respira en la orilla
   const mar=window.__mar;
-  if(mar){
+  if(mar&&((_tickMar++)%2===0)){ // olas a media frecuencia: no se nota
     const pos=mar.geometry.attributes.position;
     for(let i=0;i<pos.count;i++){
       const x=pos.getX(i),y=pos.getY(i);
@@ -6137,7 +6207,7 @@ function actualizarAnimales(dt,tiempo){
     }else{
       const distJugador=jugando?distancia2D(animal,jugador):999;
       let amenaza=null,distAmenaza=distJugador;
-      for(const zombi of zombis){
+      if(distJugador<130)for(const zombi of zombis){
         const d=distancia2D(animal,zombi);
         if(d<distAmenaza){distAmenaza=d;amenaza=zombi;}
       }
@@ -6211,6 +6281,9 @@ function actualizarAnimales(dt,tiempo){
     const baseAnimal=animal.sueloY!==undefined&&animal.tipo==='murcielago'
       ?animal.sueloY:alturaTerreno(animal.x,animal.z);
     animal.grupo.position.set(animal.x,baseAnimal+vuelo+salto,animal.z);
+    const _dAnimal=jugando?Math.hypot(animal.x-jugador.x,animal.z-jugador.z):0;
+    animal.grupo.visible=animal===perroCompanero.animal||_dAnimal<165;
+    if(_dAnimal>130&&animal!==perroCompanero.animal)continue; // sin animar patas lejos
     // Patas al trote/galope, cabeza pastando y cola viva
     const ritmo=velocidad>5?11:velocidad>0.4?7.5:0;
     animal.patas.forEach((pata,indice)=>{
@@ -6406,7 +6479,9 @@ function actualizarSaqueadores(dt,tiempo){
     }
     sq.velocidadActual=velocidad;
     sq.grupo.position.set(sq.x,alturaTerreno(sq.x,sq.z),sq.z);
-    animarHumanoide(sq.visual,velocidad,tiempo+sq.fase,0,'rifle');
+    const _dSq=Math.hypot(sq.x-jugador.x,sq.z-jugador.z);
+    sq.grupo.visible=_dSq<185;
+    if(_dSq<120)animarHumanoide(sq.visual,velocidad,tiempo+sq.fase,0,'rifle');
   }
   for(const camp of campamentosSaqueadores){
     camp.llama.scale.set(1+Math.sin(tiempo*11+camp.x)*0.15,
@@ -7672,6 +7747,7 @@ function actualizarDetalleVivo(dt,tiempo,esNoche){
   }
   // Neones que parpadean, más visibles de noche
   for(const neon of detalleVivo.neones){
+    if(Math.hypot(foco.x-neon.x,foco.z-neon.z)>120)continue;
     const parpadeo=Math.sin(tiempo*31+neon.fase)>0.86
       ||Math.sin(tiempo*7.3+neon.fase*3)>0.96?0.25:1;
     const fuerza=(esNoche?1:0.42)*parpadeo;
@@ -7693,6 +7769,7 @@ function actualizarDetalleVivo(dt,tiempo,esNoche){
   }
   // Vapor de tuberías
   for(const tuberia of detalleVivo.vapores){
+    if(Math.hypot(foco.x-tuberia.x,foco.z-tuberia.z)>95)continue;
     for(const vapor of tuberia.vapores){
       vapor.userData.avance+=dt*0.32;
       if(vapor.userData.avance>1)vapor.userData.avance-=1;
@@ -7703,15 +7780,18 @@ function actualizarDetalleVivo(dt,tiempo,esNoche){
     }
   }
   // Ropa ondeando
-  for(const ropa of detalleVivo.ropas)
+  for(const ropa of detalleVivo.ropas){
+    if(ropa.x!==undefined&&Math.hypot(foco.x-ropa.x,foco.z-ropa.z)>95)continue;
     ropa.prendas.forEach((prenda,i)=>{
       prenda.rotation.x=Math.sin(tiempo*2.4+ropa.fase+i*0.9)*0.34;
       prenda.rotation.y=Math.sin(tiempo*1.7+ropa.fase+i)*0.16;
     });
+  }
   // Mariposas y abejas solo de día
   const hayLuz=!esNoche;
   for(const bicho of detalleVivo.mariposas){
-    bicho.grupo.visible=hayLuz&&calidad!=='baja';
+    bicho.grupo.visible=hayLuz&&calidad!=='baja'
+      &&Math.hypot(foco.x-bicho.cx,foco.z-bicho.cz)<95;
     if(!bicho.grupo.visible)continue;
     const t=tiempo*bicho.vel+bicho.fase;
     const x=bicho.cx+Math.cos(t)*bicho.radio+Math.sin(t*2.7)*1.4;
@@ -7746,6 +7826,8 @@ function actualizarDetalleVivo(dt,tiempo,esNoche){
   }
   // Ranas: garganta que se hincha y saltitos si te acercas
   for(const rana of detalleVivo.ranas){
+    rana.grupo.visible=Math.hypot(foco.x-rana.x,foco.z-rana.z)<95;
+    if(!rana.grupo.visible)continue;
     const pulso=0.82+Math.max(0,Math.sin(tiempo*2.6+rana.fase))*0.55;
     rana.garganta.scale.set(pulso,pulso,pulso);
     const dist=jugando?Math.hypot(foco.x-rana.x,foco.z-rana.z):999;
@@ -8289,7 +8371,10 @@ function actualizarInterioresVivos(dt,tiempo,esNoche){
   // Polvo en suspensión, solo se anima cerca del jugador
   const limite=polvoInterior.geometry.drawRange.count===Infinity
     ?totalPolvoInterior:polvoInterior.geometry.drawRange.count;
-  for(let i=0;i<Math.min(limite,totalPolvoInterior);i++){
+  const _hayInteriorCerca=!jugando||edificiosTransitables.some(ed=>
+    Math.hypot(jugador.x-ed.x,jugador.z-ed.z)<52);
+  polvoInterior.visible=_hayInteriorCerca;
+  if(_hayInteriorCerca)for(let i=0;i<Math.min(limite,totalPolvoInterior);i++){
     const s=semillasPolvoInterior[i];
     const ed=edificiosTransitables[s.edificio];
     if(jugando&&ed&&Math.hypot(jugador.x-ed.x,jugador.z-ed.z)>52){
@@ -8302,7 +8387,7 @@ function actualizarInterioresVivos(dt,tiempo,esNoche){
     posPolvoInterior[i*3+1]=s.sueloY+0.35+((s.y-s.sueloY+2.8-caida)%2.8);
     posPolvoInterior[i*3+2]=s.z+Math.cos(tiempo*s.vel*0.8+s.fase)*0.3;
   }
-  geoPolvoInterior.attributes.position.needsUpdate=true;
+  if(_hayInteriorCerca)geoPolvoInterior.attributes.position.needsUpdate=true;
   // Cajas empujables: se deslizan hasta su sitio (también en invitados)
   for(const entrada of cajasMovibles){
     const g=entrada.grupo;if(!g)continue;
@@ -8356,6 +8441,274 @@ revelarZona(SPAWN.x,SPAWN.z,58);
 dibujarMinimapa(0);
 
 
+
+// ============================================================
+//  RENDIMIENTO: luces cercanas, culling por distancia y
+//  calidad dinámica suave. Sin quitar contenido: en Alta se
+//  ve lo mismo, solo dejan de costar las luces/objetos lejanos
+//  (antes había 85 luces puntuales/foco activas a la vez y
+//  cada material las calculaba todas en cada píxel).
+// ============================================================
+const _perf={
+  luces:[],ultimoEscaneoLuces:-9,ultimoOrdenLuces:-9,ultimoCulling:-9,
+  fpsEMA:60,tiempoBajo:0,tiempoAlto:0,nivelDinamico:0,arranque:performance.now()/1000,
+  lucesVisibles:0,drawCalls:0,triangulos:0
+};
+const _vLuzTmp=new THREE.Vector3(),_vLuzTmp2=new THREE.Vector3();
+function _limiteLuces(){
+  return ajustes.graficos==='baja'?6:ajustes.graficos==='media'?9:12;
+}
+function _escanearLuces(){
+  _perf.luces.length=0;
+  escena.traverse(o=>{if(o.isPointLight||o.isSpotLight)_perf.luces.push(o);});
+}
+
+// Las mallas instanciadas grandes (bosque, helechos, hierba…) se dibujaban
+// ENTERAS en todo el valle cada frame, también en el pase de sombras:
+// más de un millón de triángulos aunque miraras a una pared. Se trocean
+// en celdas de 96 m con su esfera envolvente: el frustum y la distancia
+// descartan los trozos que no se ven. Mismo contenido, mismo aspecto.
+const _trozosInstanciados=[];
+let _ultimoTroceo=-9;
+function _trocearInstanciada(malla){
+  const total=malla.count;
+  if(total<250||malla.userData._troceada)return;
+  const padre=malla.parent;if(!padre)return;
+  const CELDA=96;
+  const celdas=new Map();
+  const m4=new THREE.Matrix4(),pos=new THREE.Vector3(),
+        cua=new THREE.Quaternion(),esc=new THREE.Vector3();
+  for(let i=0;i<total;i++){
+    malla.getMatrixAt(i,m4);
+    m4.decompose(pos,cua,esc);
+    if(esc.x===0&&esc.y===0&&esc.z===0)continue; // instancia oculta a propósito
+    const clave=Math.floor(pos.x/CELDA)+','+Math.floor(pos.z/CELDA);
+    let lista=celdas.get(clave);
+    if(!lista){lista=[];celdas.set(clave,lista);}
+    lista.push(i);
+  }
+  if(celdas.size<2)return;
+  if(!malla.geometry.boundingSphere)malla.geometry.computeBoundingSphere();
+  const radioGeo=malla.geometry.boundingSphere?malla.geometry.boundingSphere.radius:1;
+  const trozos=[];
+  for(const indices of celdas.values()){
+    const trozo=new THREE.InstancedMesh(malla.geometry,malla.material,indices.length);
+    trozo.castShadow=malla.castShadow;
+    trozo.receiveShadow=malla.receiveShadow;
+    trozo.frustumCulled=true;
+    let cx=0,cz=0;
+    indices.forEach((indiceOriginal,i)=>{
+      malla.getMatrixAt(indiceOriginal,m4);
+      trozo.setMatrixAt(i,m4);
+      m4.decompose(pos,cua,esc);cx+=pos.x;cz+=pos.z;
+      if(malla.instanceColor){
+        trozo.setColorAt(i,new THREE.Color(
+          malla.instanceColor.getX(indiceOriginal),
+          malla.instanceColor.getY(indiceOriginal),
+          malla.instanceColor.getZ(indiceOriginal)));
+      }
+    });
+    trozo.count=indices.length;
+    trozo.instanceMatrix.needsUpdate=true;
+    if(trozo.instanceColor)trozo.instanceColor.needsUpdate=true;
+    trozo.computeBoundingSphere();
+    trozo.userData._centroX=cx/indices.length;
+    trozo.userData._centroZ=cz/indices.length;
+    trozo.userData._esGrande=radioGeo>1.7;
+    trozo.userData._totalTrozo=indices.length;
+    padre.add(trozo);
+    trozos.push(trozo);
+    _trozosInstanciados.push(trozo);
+  }
+  malla.userData._troceada=true;
+  padre.remove(malla);
+  // Si era vegetación densa, la calidad debe mandar sobre los trozos
+  if(window.__vegDensa)for(const entrada of window.__vegDensa)
+    if(entrada.malla===malla)entrada.trozos=trozos;
+}
+function trocearInstanciadasGrandes(tiempo){
+  if(tiempo-_ultimoTroceo<4)return;
+  _ultimoTroceo=tiempo;
+  const candidatas=[];
+  escena.traverse(o=>{
+    if(o.isInstancedMesh&&o.count>=250&&!o.userData._troceada
+       &&o!==mallaHuellas)candidatas.push(o);
+  });
+  for(const malla of candidatas)_trocearInstanciada(malla);
+  if(candidatas.length)_aplicarFraccionVeg();
+}
+function _aplicarFraccionVeg(){
+  const q=ajustes.graficos;
+  const fraccion=q==='baja'?0.32:q==='media'?0.68:1;
+  if(window.__vegDensa)for(const entrada of window.__vegDensa){
+    if(entrada.trozos)for(const trozo of entrada.trozos)
+      trozo.count=Math.floor(trozo.userData._totalTrozo*fraccion);
+    else if(entrada.malla)entrada.malla.count=Math.floor(entrada.total*fraccion);
+  }
+}
+
+
+// Congelar matrices estáticas: la escena tiene ~26.000 objetos y three.js
+// recalculaba la matriz de todos cada frame. Lo que no se mueve (edificios,
+// atrezo, vegetación troceada…) se congela; entidades y efectos siguen vivos.
+function _raicesDinamicas(){
+  const raices=[grupoJugador];
+  const meter=(lista,clave='grupo')=>{for(const e of lista||[])if(e&&e[clave])raices.push(e[clave]);};
+  meter(zombis);meter(supervivientes);meter(animales);meter(saqueadores);
+  meter(cochesColocados);meter(botines);meter(cajasMovibles);meter(pings);
+  meter(trampas);meter(cadaveres);
+  for(const remoto of jugadoresRemotos.values())if(remoto.grupo)raices.push(remoto.grupo);
+  for(const puerta of puertas)if(puerta.pivote)raices.push(puerta.pivote);
+  for(const mixer of mezcladores){const r=mixer.getRoot();if(r)raices.push(r);}
+  for(const n of nubes)raices.push(n.g);
+  for(const pj of pajaros)raices.push(pj.g);
+  for(const b of bancosNiebla)raices.push(b);
+  for(const h of humoAvion)if(h.malla)raices.push(h.malla);
+  if(humoAvion.fuego)raices.push(humoAvion.fuego);
+  for(const h of hoguerasSaqueadores){if(h.llama)raices.push(h.llama);}
+  for(const h of hoguerasCueva){if(h.llama)raices.push(h.llama);}
+  for(const camp of campamentosSaqueadores){if(camp.llama)raices.push(camp.llama);}
+  if(helicoptero.grupo)raices.push(helicoptero.grupo);
+  if(helicoptero.caja)raices.push(helicoptero.caja);
+  if(asentamiento&&asentamiento.grupo)raices.push(asentamiento.grupo);
+  const dv=detalleVivo;
+  meter(dv.fuegos);meter(dv.mariposas);meter(dv.peces);meter(dv.ranas);
+  meter(dv.ropas);meter(dv.vapores);meter(dv.cables);
+  for(const entrada of interactuables)if(entrada.grupo)raices.push(entrada.grupo);
+  for(const reflejo of reflejosEscaparate)if(reflejo.franja)raices.push(reflejo.franja);
+  for(const rayo of rayosInterior)raices.push(rayo);
+  raices.push(polvoInterior,mallaHuellas);
+  if(antorcha&&antorcha.llama)raices.push(antorcha.llama);
+  return raices;
+}
+let _ultimaCongelacion=-9;
+const _mallasPequenas=[]; // {malla,x,z,radio} estáticas: se ocultan lejos
+function congelarEstaticos(tiempo){
+  if(tiempo-_ultimaCongelacion<4)return;
+  _ultimaCongelacion=tiempo;
+  const dinamicos=new Set();
+  for(const raiz of _raicesDinamicas())
+    raiz.traverse(o=>dinamicos.add(o));
+  // Luces y cámara de sombras se mueven con el jugador: nunca congelar luces
+  let congelados=0;
+  escena.traverse(o=>{
+    if(o===escena||o.isLight||dinamicos.has(o)||o.userData._congelado)return;
+    o.updateMatrix();
+    o.matrixAutoUpdate=false;
+    o.userData._congelado=true;
+    congelados++;
+    if(o.isMesh&&!o.isInstancedMesh&&o.geometry){
+      if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();
+      const bs=o.geometry.boundingSphere;
+      if(bs&&bs.radius<2.2){
+        o.getWorldPosition(_vLuzTmp);
+        const escala=o.getWorldScale(_vLuzTmp2);
+        _mallasPequenas.push({malla:o,x:_vLuzTmp.x,z:_vLuzTmp.z,
+          radio:bs.radius*Math.max(escala.x,escala.y,escala.z)});
+      }
+    }
+  });
+  _perf.congelados=(_perf.congelados||0)+congelados;
+}
+
+function actualizarLucesCercanas(tiempo){
+  if(tiempo-_perf.ultimoOrdenLuces<0.3)return;
+  _perf.ultimoOrdenLuces=tiempo;
+  if(tiempo-_perf.ultimoEscaneoLuces>3){
+    _perf.ultimoEscaneoLuces=tiempo;_escanearLuces();
+  }
+  const foco=jugando?jugador:{x:camara.position.x,z:camara.position.z};
+  for(const luz of _perf.luces){
+    luz.getWorldPosition(_vLuzTmp);
+    const dx=_vLuzTmp.x-foco.x,dz=_vLuzTmp.z-foco.z;
+    // Las luces apagadas (intensidad 0) cuentan menos: no deben robar sitio
+    luz.userData._distPerf=dx*dx+dz*dz+(luz.intensity>0.01?0:40000);
+  }
+  _perf.luces.sort((a,b)=>a.userData._distPerf-b.userData._distPerf);
+  // Número FIJO de luces visibles: si cambiara, three.js recompilaría
+  // todos los shaders y daría un tirón.
+  const limite=Math.min(_limiteLuces(),_perf.luces.length);
+  _perf.lucesVisibles=limite;
+  for(let i=0;i<_perf.luces.length;i++)_perf.luces[i].visible=i<limite;
+}
+function actualizarCullingDistancia(tiempo){
+  if(tiempo-_perf.ultimoCulling<0.4)return;
+  _perf.ultimoCulling=tiempo;
+  const foco=jugando?jugador:{x:camara.position.x,z:camara.position.z};
+  const q=ajustes.graficos;
+  const dEdificio=q==='baja'?230:q==='media'?290:350;
+  const dCoche=q==='baja'?170:q==='media'?215:260;
+  const dFarola=q==='baja'?130:q==='media'?175:220;
+  const cerca=(x,z,d)=>{const dx=x-foco.x,dz=z-foco.z;return dx*dx+dz*dz<d*d;};
+  for(const ed of edificiosColocados)if(ed.grupo)ed.grupo.visible=cerca(ed.x,ed.z,dEdificio);
+  for(const ed of edificiosTransitables)if(ed.grupo)ed.grupo.visible=cerca(ed.x,ed.z,dEdificio);
+  for(const coche of cochesColocados)if(coche.grupo)coche.grupo.visible=cerca(coche.x,coche.z,dCoche);
+  for(const farola of farolasColocadas)if(farola.grupo)farola.grupo.visible=cerca(farola.x,farola.z,dFarola);
+  for(const botin of botines)if(botin.grupo)botin.grupo.visible=!botin.recogido&&cerca(botin.x,botin.z,140);
+  const dTrozoPequeno=q==='baja'?150:q==='media'?200:255;
+  const dTrozoGrande=q==='baja'?230:q==='media'?290:360;
+  for(const trozo of _trozosInstanciados)
+    trozo.visible=cerca(trozo.userData._centroX,trozo.userData._centroZ,
+      trozo.userData._esGrande?dTrozoGrande:dTrozoPequeno);
+  // Atrezo pequeño: a 120 m un bidón o una maceta ya no se distingue
+  const dPequena=q==='baja'?75:q==='media'?100:125;
+  const dMediana=q==='baja'?120:q==='media'?155:195;
+  for(const entrada of _mallasPequenas){
+    const limite=entrada.radio<0.9?dPequena:dMediana;
+    const dx=entrada.x-foco.x,dz=entrada.z-foco.z;
+    entrada.malla.visible=dx*dx+dz*dz<limite*limite;
+  }
+}
+function _pixelRatioBase(){
+  const q=ajustes.graficos;
+  return q==='baja'?1:q==='media'?Math.min(devicePixelRatio,1.5):Math.min(devicePixelRatio,2);
+}
+function _aplicarNivelDinamico(){
+  const factores=[1,0.8,0.65,0.5];
+  renderer.setPixelRatio(Math.max(0.6,_pixelRatioBase()*factores[_perf.nivelDinamico]));
+  // En el escalón 2+ la sombra baja a 1024 (sigue habiendo sombras en Alta)
+  if(ajustes.graficos==='alta'&&sol.shadow&&sol.shadow.mapSize){
+    const tam=_perf.nivelDinamico>=2?1024:2048;
+    if(sol.shadow.mapSize.x!==tam){
+      sol.shadow.mapSize.set(tam,tam);
+      if(sol.shadow.map){sol.shadow.map.dispose();sol.shadow.map=null;}
+    }
+  }
+}
+let _ultimoFrameReal=0;
+function actualizarCalidadDinamica(dtCrudo){
+  const ahoraReal=performance.now()/1000;
+  const dtReal=_ultimoFrameReal?ahoraReal-_ultimoFrameReal:dtCrudo;
+  _ultimoFrameReal=ahoraReal;
+  if(dtReal<=0||dtReal>5)return;
+  dtCrudo=dtReal;
+  const fps=1/Math.max(dtCrudo,0.001);
+  _perf.fpsEMA+= (Math.min(fps,120)-_perf.fpsEMA)*Math.min(1,dtReal*0.6+0.03);
+  // Gracia inicial: compilar shaders y cargar GLB no debe bajar la calidad
+  if(performance.now()/1000-_perf.arranque<5)return;
+  if(_perf.fpsEMA<30){
+    _perf.tiempoBajo+=dtCrudo;_perf.tiempoAlto=0;
+    if(_perf.tiempoBajo>4&&_perf.nivelDinamico<3){
+      _perf.nivelDinamico++;_perf.tiempoBajo=0;_aplicarNivelDinamico();
+    }
+  }else if(_perf.fpsEMA>55){
+    _perf.tiempoAlto+=dtCrudo;_perf.tiempoBajo=0;
+    if(_perf.tiempoAlto>12&&_perf.nivelDinamico>0){
+      _perf.nivelDinamico--;_perf.tiempoAlto=0;_aplicarNivelDinamico();
+    }
+  }else{_perf.tiempoBajo=0;_perf.tiempoAlto=0;}
+}
+window.__rendererInfo=()=>({
+  drawCalls:renderer.info.render.calls,
+  triangulos:renderer.info.render.triangles,
+  programas:renderer.info.programs?renderer.info.programs.length:0,
+  lucesTotales:_perf.luces.length,
+  lucesVisibles:_perf.lucesVisibles,
+  fpsEMA:Math.round(_perf.fpsEMA*10)/10,
+  nivelDinamico:_perf.nivelDinamico,
+  pixelRatio:renderer.getPixelRatio()
+});
+
 // ---------- Bucle principal ----------
 window.__juego={jugador,zombis,supervivientes,grupoJugador,humanoide,animarHumanoide,escena,camara,crearZombi,
   edificiosColocados,PUEBLOS,SPAWN,interiores,botines,armasPoseidas,cargadores,misiones,ARMAS,
@@ -8379,6 +8732,7 @@ window.__juego={jugador,zombis,supervivientes,grupoJugador,humanoide,animarHuman
   huellas,mallaHuellas,cajasMovibles,lucesInterioresVivas,rayosInterior,
   polvoInterior,reflejosEscaparate,actualizarExploracionViva,
   detectarInteraccion,interactuar,rastrearHuellas,actualizarHuellas,
+  actualizarLucesCercanas,actualizarCullingDistancia,perf:_perf,
   actualizarPerroCompanero,aplicarCalidadExploracion};
 const reloj=new THREE.Clock();
 let tiempoTotal=0;
@@ -8420,14 +8774,24 @@ function bucle(){
     grupoJugador.rotation.x=0;
     aviso('Nadie llegó a tiempo… despiertas junto al avión estrellado.',5);
   }
+  actualizarCalidadDinamica(dtCrudo);
+  actualizarLucesCercanas(tiempoTotal);
+  trocearInstanciadasGrandes(tiempoTotal);
+  congelarEstaticos(tiempoTotal);
+  actualizarCullingDistancia(tiempoTotal);
   actualizarAmbiente(dt,tiempoTotal,esNoche);
   actualizarMundoVivo(dt,tiempoTotal,esNoche);
   actualizarExploracionViva(dt,tiempoTotal,esNoche);
   actualizarZonas(dt,tiempoTotal);
   actualizarRed(dt,tiempoTotal);
-  for(const mixer of mezcladores)mixer.update(dt);
+  for(const mixer of mezcladores){
+    const raiz=mixer.getRoot();
+    if(raiz&&Math.hypot(raiz.position.x-jugador.x,raiz.position.z-jugador.z)>130)continue;
+    mixer.update(dt);
+  }
   for(const botin of botines){
     if(botin.recogido)continue;
+    if(Math.hypot(botin.x-jugador.x,botin.z-jugador.z)>95)continue;
     botin.brillo.rotation.y+=dt*2.6;
     botin.brillo.position.y=0.88+Math.sin(tiempoTotal*3+botin.x)*0.1;
   }
@@ -8441,13 +8805,21 @@ function bucle(){
   if(jugando&&tutorialPaso>0&&tutorialPaso<=PASOS_TUTORIAL.length
      &&performance.now()>tutorialHasta)mostrarTutorial();
   if(jugando)actualizarHUD(horaDecimal,dia);
+  _perf.frame=(_perf.frame||0)+1;
+  if(ajustes.graficos!=='baja')
+    renderer.shadowMap.needsUpdate=(_perf.frame%(ajustes.graficos==='alta'?2:3)===0);
   renderer.render(escena,camara);
+  _perf.drawCalls=renderer.info.render.calls;
+  _perf.triangulos=renderer.info.render.triangles;
 }
 
 // ---------- Menú de pausa y ajustes ----------
+let _sombrasPrevias=null;
 function aplicarGraficos(){
   const q=ajustes.graficos;
-  renderer.setPixelRatio(q==='baja'?1:q==='media'?Math.min(devicePixelRatio,1.5):Math.min(devicePixelRatio,2));
+  _perf.nivelDinamico=0;_perf.tiempoBajo=0;_perf.tiempoAlto=0;
+  _perf.arranque=performance.now()/1000;
+  renderer.setPixelRatio(_pixelRatioBase());
   renderer.shadowMap.enabled=q!=='baja';
   sol.castShadow=q!=='baja';
   if(sol.shadow&&sol.shadow.mapSize)sol.shadow.mapSize.set(q==='alta'?2048:1024,q==='alta'?2048:1024);
@@ -8461,10 +8833,14 @@ function aplicarGraficos(){
   if(typeof polvo!=='undefined')polvo.visible=q==='alta';
   if(window.__detalleVivo&&window.__detalleVivo.puntosAmbiente)
     window.__detalleVivo.puntosAmbiente.forEach(p=>{p.visible=q!=='baja';});
-  if(window.__vegDensa)for(const {malla,total} of window.__vegDensa)
-    malla.count=Math.floor(total*(q==='baja'?0.32:q==='media'?0.68:1));
+  _aplicarFraccionVeg();
   aplicarCalidadExploracion(q);
-  escena.traverse(o=>{if(o.material)o.material.needsUpdate=true;});
+  _perf.ultimoOrdenLuces=-9; // reordenar luces con el nuevo límite
+  // Solo recompilar materiales si cambió el uso de sombras (antes se
+  // recompilaba TODO en cada cambio, con su tirón correspondiente).
+  if(_sombrasPrevias!==null&&_sombrasPrevias!==(q!=='baja'))
+    escena.traverse(o=>{if(o.material)o.material.needsUpdate=true;});
+  _sombrasPrevias=q!=='baja';
 }
 function refrescarListaTeclas(){
   $('listaTeclas').innerHTML=Object.keys(NOMBRES_ACCION).map(accion=>
