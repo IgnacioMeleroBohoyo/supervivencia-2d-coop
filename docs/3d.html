@@ -131,6 +131,15 @@
   .panel td:last-child{text-align:right;color:#ffd98a}
   .panel p{font-size:15px;line-height:1.75;margin-bottom:10px}
   .panel .cerrar{margin-top:16px;font-size:12px;color:#a99f88;letter-spacing:1px}
+  .planosConstruccion{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .planosConstruccion button{text-align:left;padding:9px 12px;line-height:1.4;
+    background:linear-gradient(180deg,#2c2a22,#1d1c16);color:#f2ead2;
+    border:1px solid #8a744a;border-radius:8px;cursor:pointer;font-size:14.5px}
+  .planosConstruccion button:hover{border-color:#ffd98a;background:linear-gradient(180deg,#3a372a,#26241c)}
+  .planosConstruccion button span{display:block;font-size:12px;color:#cfc7b4;margin-top:2px}
+  #menuConstruccion{width:680px;max-height:94vh;overflow-y:auto;padding:22px 30px}
+  #menuConstruccion h2{margin-bottom:8px}
+  #menuConstruccion p{font-size:14px;margin-bottom:12px}
   #pesoFondo{height:9px;background:rgba(255,255,255,.12);margin:14px 0 4px}
   #pesoRelleno{height:100%;background:linear-gradient(90deg,#8a744a,#ffd98a)}
   /* ---------- Pantalla de título ---------- */
@@ -264,6 +273,14 @@
   <p class="cerrar">Esc para cerrar</p>
 </div>
 
+<div class="panel" id="menuConstruccion">
+  <h2>🪵 CONSTRUIR CON TRONCOS</h2>
+  <p>Tala un árbol con <b>E / F</b>: caerá y dejará troncos en el suelo. Carga uno al hombro, elige un plano y colócalo tronco a tronco. Con el tronco cargado caminas despacio y no puedes disparar; suéltalo con <b>G</b>.</p>
+  <div class="planosConstruccion" id="listaPlanos"></div>
+  <p class="cerrar">K / Esc para cerrar · clic coloca el plano · rueda u O gira el fantasma</p>
+  <button id="btnCerrarConstruccion">Cerrar</button>
+</div>
+
 <div class="panel" id="diario">
   <h2>DIARIO</h2>
   <div id="diarioTexto"></div>
@@ -292,6 +309,7 @@
     <tr><td>I / Tab · J</td><td>Mochila (límite de peso) / diario</td></tr>
     <tr><td>R · Q · Y</td><td>Recargar · botiquín · beber (comer: E sin botín cerca)</td></tr>
     <tr><td>B · T · U</td><td>Crear asentamiento · huerto · mejorar muros</td></tr>
+    <tr><td>🪵 K · O · G</td><td><b>Construir con troncos</b>: K abre los planos (muro, puerta, plataforma, techo, torre, puente, hoguera, pinchos y cabaña). Tala un árbol con E / F, carga un tronco al hombro y colócalo en el fantasma verde con E / F. Rueda u O gira el plano, clic lo coloca, G suelta el tronco. Los infectados pueden romper tus piezas</td></tr>
     <tr><td>C · X · G · Z</td><td>Craftear venda · munición · antorcha · trampa de pinchos</td></tr>
     <tr><td>M</td><td>Mapa de la isla (sin marcador de tu hijo)</td></tr>
     <tr><td>H</td><td>Subir / bajar de un coche (consume combustible)</td></tr>
@@ -410,11 +428,13 @@ function ruidoSuave(x,z){
 const TECLAS_DEFECTO={adelante:'KeyW',atras:'KeyS',izquierda:'KeyA',derecha:'KeyD',
   correr:'ShiftLeft',saltar:'Space',interactuar:'KeyF',mochila:'KeyI',recargar:'KeyR',
   mapa:'KeyM',diario:'KeyJ',botiquin:'KeyQ',beber:'KeyY',construir:'KeyB',huerto:'KeyT',
-  muros:'KeyU',vista:'KeyV',vehiculo:'KeyH',silencio:'KeyN',agacharse:'ControlLeft',linterna:'KeyL'};
+  muros:'KeyU',vista:'KeyV',vehiculo:'KeyH',silencio:'KeyN',agacharse:'ControlLeft',linterna:'KeyL',
+  planos:'KeyK',rotarPlano:'KeyO',soltarTronco:'KeyG'};
 const NOMBRES_ACCION={adelante:'Avanzar',atras:'Retroceder',izquierda:'Izquierda',derecha:'Derecha',
   correr:'Correr',saltar:'Saltar',interactuar:'Coger / interactuar',mochila:'Mochila',
   recargar:'Recargar',mapa:'Mapa',diario:'Diario',botiquin:'Botiquín',beber:'Beber',
-  construir:'Crear asentamiento',huerto:'Huerto',muros:'Mejorar muros',vista:'Primera / tercera persona',vehiculo:'Coche',silencio:'Silencio',agacharse:'Agacharse',linterna:'Linterna'};
+  construir:'Crear asentamiento',huerto:'Huerto',muros:'Mejorar muros',vista:'Primera / tercera persona',vehiculo:'Coche',silencio:'Silencio',agacharse:'Agacharse',linterna:'Linterna',
+  planos:'Planos de construcción (troncos)',rotarPlano:'Girar plano',soltarTronco:'Soltar tronco'};
 let ajustes={volumen:0.8,efectos:0.9,ambiente:0.7,sensibilidad:1,graficos:'alta',vista:'tercera',postproceso:true,teclas:{...TECLAS_DEFECTO}};
 try{const guardados=JSON.parse(localStorage.getItem('tierra-muerta-ajustes')||'null');
   if(guardados){ajustes={...ajustes,...guardados,teclas:{...TECLAS_DEFECTO,...(guardados.teclas||{})}};
@@ -514,7 +534,7 @@ renderer.toneMappingExposure=1.16;
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 
 const escena=new THREE.Scene();
-escena.fog=new THREE.FogExp2(0xa8b0a2,0.00225);
+escena.fog=new THREE.FogExp2(0xa8b0a2,0.00185);
 const camara=new THREE.PerspectiveCamera(58,innerWidth/innerHeight,0.1,1400);
 addEventListener('resize',()=>{
   camara.aspect=innerWidth/innerHeight;camara.updateProjectionMatrix();
@@ -538,10 +558,10 @@ const cielo=new THREE.Mesh(
         // Banda cálida en el horizonte, más intensa hacia el sol
         float horizonte=pow(1.0-clamp(abs(d.y),0.0,1.0),5.0);
         float haciaSol=max(dot(normalize(vec3(d.x,0.0,d.z)),normalize(vec3(solDir.x,0.0,solDir.z))),0.0);
-        c+=solColor*horizonte*(0.16+0.5*pow(haciaSol,3.0));
+        c+=solColor*horizonte*(0.2+0.68*pow(haciaSol,3.0));
         float s=max(dot(d,normalize(solDir)),0.0);
         // Disco solar con borde suave + halo amplio (amanecer/atardecer dorados)
-        c+=solColor*(smoothstep(0.9993,0.9997,s)*2.4+pow(s,420.0)*1.5+pow(s,24.0)*0.42+pow(s,5.0)*0.13);
+        c+=solColor*(smoothstep(0.9993,0.9997,s)*2.8+pow(s,420.0)*1.9+pow(s,24.0)*0.55+pow(s,5.0)*0.17);
         float velo=sin(d.x*9.0+d.y*23.0)*sin(d.z*7.0-d.y*17.0);
         c+=vec3(0.035,0.04,0.045)*smoothstep(0.25,0.95,velo)*smoothstep(0.02,0.42,d.y);
         c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-0.5)/255.0;
@@ -562,10 +582,10 @@ escena.add(estrellas);
 const sol=new THREE.DirectionalLight(0xfff2d8,2.6);
 sol.castShadow=true;
 sol.shadow.mapSize.set(2048,2048);
-sol.shadow.camera.left=-64;sol.shadow.camera.right=64;
-sol.shadow.camera.top=64;sol.shadow.camera.bottom=-64;
-sol.shadow.camera.near=1;sol.shadow.camera.far=520;
-sol.shadow.bias=-0.00012;sol.shadow.normalBias=0.14;sol.shadow.radius=2.4;
+sol.shadow.camera.left=-54;sol.shadow.camera.right=54;
+sol.shadow.camera.top=54;sol.shadow.camera.bottom=-54;
+sol.shadow.camera.near=1;sol.shadow.camera.far=440;
+sol.shadow.bias=-0.00008;sol.shadow.normalBias=0.075;sol.shadow.radius=1.55;
 escena.add(sol);escena.add(sol.target);
 const ambiente=new THREE.HemisphereLight(0xb4c8d2,0x4c5a40,0.78);
 const rebote=new THREE.DirectionalLight(0xe8c9a0,0.24); // rebote cálido del suelo, sin sombras
@@ -604,11 +624,28 @@ function granoTextura(g,t,semilla,op={}){
     g.strokeStyle='rgba(12,12,10,'+(0.35+rnd()*0.4)+')';g.lineWidth=.7+rnd()*1.5;
     g.beginPath();g.moveTo(x,y);
     for(let j=0;j<7;j++){x+=(rnd()-.5)*54;y+=(rnd()-.5)*54;g.lineTo(x,y);}g.stroke();}
+  // Microdesgaste: grano fino, rayaduras y desconchones (detalle de cerca)
+  for(let i=0;i<3200;i++){
+    g.fillStyle=rnd()<.5?'rgba(10,10,8,'+(0.05+rnd()*0.14)+')'
+                         :'rgba(240,234,214,'+(0.04+rnd()*0.1)+')';
+    g.fillRect(rnd()*t,rnd()*t,1,1);}
+  for(let i=0;i<110;i++){
+    const x=rnd()*t,y=rnd()*t,a=rnd()*Math.PI,l=6+rnd()*42;
+    g.strokeStyle=rnd()<.55?'rgba(16,15,12,'+(0.12+rnd()*0.25)+')'
+                            :'rgba(226,218,196,'+(0.08+rnd()*0.18)+')';
+    g.lineWidth=.6+rnd()*.9;g.beginPath();g.moveTo(x,y);
+    g.lineTo(x+Math.cos(a)*l,y+Math.sin(a)*l);g.stroke();}
+  for(let i=0;i<46;i++){ // desconchones con borde claro
+    const x=rnd()*t,y=rnd()*t,r=2+rnd()*7;
+    g.fillStyle='rgba(20,18,14,'+(0.16+rnd()*0.24)+')';
+    g.beginPath();g.ellipse(x,y,r,r*.62,rnd()*3,0,7);g.fill();
+    g.strokeStyle='rgba(232,224,200,'+(0.14+rnd()*0.2)+')';g.lineWidth=1;
+    g.beginPath();g.ellipse(x,y-r*.4,r*.8,r*.4,0,Math.PI,Math.PI*2);g.stroke();}
 }
 const _normalesCache=new WeakMap();
 function normalDesde(textura,fuerza=2.2){
   if(_normalesCache.has(textura))return _normalesCache.get(textura);
-  const img=textura.image,tam=Math.min(256,img.width||256);
+  const img=textura.image,tam=Math.min(320,img.width||320);
   const src=document.createElement('canvas');src.width=src.height=tam;
   const sg=src.getContext('2d',{willReadFrequently:true});
   sg.drawImage(img,0,0,tam,tam);
@@ -625,11 +662,15 @@ function normalDesde(textura,fuerza=2.2){
   g.putImageData(salida,0,0);
   const tex=new THREE.CanvasTexture(c);
   tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.copy(textura.repeat);
-  tex.anisotropy=8;_normalesCache.set(textura,tex);return tex;
+  tex.anisotropy=16;_normalesCache.set(textura,tex);return tex;
 }
 function conRelieve(mat,textura,fuerza=2.2,escala=.55){
   mat.normalMap=normalDesde(textura,fuerza);
-  mat.normalScale=new THREE.Vector2(escala,escala);return mat;
+  mat.normalScale=new THREE.Vector2(escala,escala);
+  // La misma altura manda en la rugosidad: lo desgastado brilla distinto
+  // que lo intacto (PBR creible sin texturas extra).
+  if(!mat.roughnessMap)mat.roughnessMap=mat.normalMap;
+  return mat;
 }
 // Deforma una geometria con ruido determinista por posicion: copas, arbustos
 // y rocas dejan de ser esferas/conos perfectos sin gastar mas triangulos.
@@ -662,6 +703,7 @@ const texEntorno=(()=>{const c=document.createElement('canvas');c.width=256;c.he
   g.fillStyle=solG;g.fillRect(0,0,256,128);
   const t=new THREE.CanvasTexture(c);t.mapping=THREE.EquirectangularReflectionMapping;
   t.colorSpace=THREE.SRGBColorSpace;return t;})();
+escena.environment=texEntorno; // IBL barato para todo el mundo
 const texHierba=texturaCanvas(1024,(g,t)=>{
   g.fillStyle='#4d6b34';g.fillRect(0,0,t,t);
   for(let i=0;i<11000;i++){const x=Math.random()*t,y=Math.random()*t;
@@ -787,7 +829,7 @@ const texPinturaOxida=texturaLocal(512,2001,(g,t,rnd)=>{
 });
 function texFollaje(base,claro,oscuro,semilla){return texturaLocal(512,semilla,(g,t,rnd)=>{
   g.fillStyle=base;g.fillRect(0,0,t,t);
-  for(let i=0;i<15000;i++){const x=rnd()*t,y=rnd()*t;
+  for(let i=0;i<21000;i++){const x=rnd()*t,y=rnd()*t;
     g.strokeStyle=rnd()<.5?claro:oscuro;g.globalAlpha=.35+rnd()*.6;g.lineWidth=1+rnd()*1.8;
     g.beginPath();g.moveTo(x,y);g.lineTo(x+(rnd()-.5)*12,y+4+rnd()*13);g.stroke();}
   for(let i=0;i<3400;i++){const x=rnd()*t,y=rnd()*t,r=3+rnd()*9;
@@ -837,7 +879,15 @@ function aLocalZona(zona,x,z){
   const dx=x-zona.x,dz=z-zona.z,cos=Math.cos(zona.rotY),sen=Math.sin(zona.rotY);
   return {lx:dx*cos-dz*sen,lz:dx*sen+dz*cos};
 }
-function alturaSuelo(x,z){
+function alturaSuelo(x,z,yRef){
+  if(window.__construccionLista){
+    const soporte=alturaConstruccion(x,z,yRef);
+    if(soporte>-Infinity){
+      const base=(x>MUELLE.xMin&&x<MUELLE.xMax&&z>MUELLE.zMin&&z<MUELLE.zMax)
+        ?MUELLE.deckY:alturaTerreno(x,z);
+      if(soporte>base)return soporte;
+    }
+  }
   if(x>MUELLE.xMin&&x<MUELLE.xMax&&z>MUELLE.zMin&&z<MUELLE.zMax)return MUELLE.deckY;
   for(const cueva of cuevas){
     const {lx,lz}=aLocalZona(cueva,x,z);
@@ -927,12 +977,13 @@ function caja(mat,ancho,alto,fondo,x=0,y=0,z=0){
     if(pendiente>1.5)c.lerp(cRoca,limitar((pendiente-1.5)/2.6,0,0.85));  // acantilados
     if(h>16)c.lerp(cRoca,limitar((h-16)/16,0,1));
     if(h>36)c.lerp(cNieve,limitar((h-36)/15,0,1));
-    const micro=.92+ruidoSuave(x/7+90,z/7-41)*.16;
+    const micro=.88+ruidoSuave(x/7+90,z/7-41)*.24;
     colores.push(c.r*micro,c.g*micro,c.b*micro);
   }
   geo.setAttribute('color',new THREE.Float32BufferAttribute(colores,3));
   geo.computeVertexNormals();
   const matTerreno=MAT.hierba.clone();matTerreno.vertexColors=true;
+  matTerreno.roughness=.97;matTerreno.normalScale=new THREE.Vector2(.85,.85);
   const terreno=new THREE.Mesh(geo,matTerreno);
   terreno.receiveShadow=true;escena.add(terreno);
 
@@ -1399,7 +1450,7 @@ const lucesPueblo=PUEBLOS.map(p=>{
   }
   hojas.receiveShadow=true;escena.add(hojas);
   // Arbustos y flores silvestres por todo el valle
-  const geoArbusto=geometriaIrregular(new THREE.IcosahedronGeometry(0.75,1),.42,31);
+  const geoArbusto=geometriaIrregular(new THREE.IcosahedronGeometry(0.75,2),.38,31);
   const matArbusto=conRelieve(new THREE.MeshStandardMaterial({map:texRoble,color:0xdde6d2,roughness:1}),texRoble,2,.45);
   const arbustos=new THREE.InstancedMesh(geoArbusto,matArbusto,760);
   let puestos=0,intentos=0;
@@ -1474,9 +1525,9 @@ const lucesPueblo=PUEBLOS.map(p=>{
 const posicionesArboles=[];
 {
   const N=3950;
-  const geoTronco=geometriaIrregular(new THREE.CylinderGeometry(0.17,0.46,2.9,13,4),.15,61);
-  const geoPino=geometriaIrregular(new THREE.ConeGeometry(2.05,6.6,17,7),.3,67);
-  const geoRoble=geometriaIrregular(new THREE.IcosahedronGeometry(2.5,2),.4,71);
+  const geoTronco=geometriaIrregular(new THREE.CylinderGeometry(0.17,0.46,2.9,15,5),.15,61);
+  const geoPino=geometriaIrregular(new THREE.ConeGeometry(2.05,6.6,21,9),.3,67);
+  const geoRoble=geometriaIrregular(new THREE.IcosahedronGeometry(2.5,2),.34,71);
   const troncos=new THREE.InstancedMesh(geoTronco,MAT.tronco,N);
   const pinos=new THREE.InstancedMesh(geoPino,MAT.pino,N);
   const robles=new THREE.InstancedMesh(geoRoble,MAT.roble,N);
@@ -1638,7 +1689,7 @@ function registrarVegDensa(malla){window.__vegDensa.push({malla,total:malla.coun
   }
   hierbaAlta.count=puestos;registrarVegDensa(hierbaAlta);
   // Arbustos grandes extra, también dentro de los pueblos
-  const geoArbusto2=geometriaIrregular(new THREE.IcosahedronGeometry(0.95,1),.46,47);
+  const geoArbusto2=geometriaIrregular(new THREE.IcosahedronGeometry(0.95,2),.4,47);
   const matArbusto2=conRelieve(new THREE.MeshStandardMaterial({map:texRoble,color:0xdde6d2,roughness:1}),texRoble,2,.45);
   const arbustos2=new THREE.InstancedMesh(geoArbusto2,matArbusto2,1400);
   puestos=0;intentos=0;
@@ -2197,6 +2248,10 @@ function humanoide(opciones={}){
     rodilla.add(espinilla);
     const zapato=cajaRedondeada(0.11,0.08,0.27,matColor(a.calzado,.85),0,-0.42,0.05);
     rodilla.add(zapato);
+    rodilla.add(pieza(new THREE.CylinderGeometry(0.062*corp,0.07*corp,0.13,12),
+      matColor(a.calzado,.9),0,-0.345,0));               // caña de la bota
+    rodilla.add(cajaRedondeada(0.1,0.12,0.035,matColor(0x2a2c26,.92),
+      0,-0.03,0.062));                                    // rodillera
     rodilla.add(cajaRedondeada(0.115,0.03,0.28,matColor(0xe8e2d4,.9),0,-0.455,0.05)); // suela
     cadera.add(rodilla);
     g.add(cadera);
@@ -2205,7 +2260,7 @@ function humanoide(opciones={}){
   }
   // --- Torso en capas: camiseta, chaqueta abierta, cinturón ---
   const torso=new THREE.Group();torso.position.y=0.86;g.add(torso);
-  const pecho=pieza(new THREE.CylinderGeometry(0.195*corp,0.155*corp,0.58,16),matCamisa,0,0.3,0);
+  const pecho=pieza(new THREE.CylinderGeometry(0.185*corp,0.148*corp,0.58,18),matCamisa,0,0.3,0);
   pecho.scale.z=0.68;torso.add(pecho);
   if(a.franja){ // franja deportiva del corredor
     const franja=pieza(new THREE.CylinderGeometry(0.215*corp,0.2*corp,0.1,14),
@@ -2264,6 +2319,11 @@ function humanoide(opciones={}){
       lado*0.19*corp,0.3,0.145));                        // costura lateral
   }
   if(!zombi&&rol!=='hijo'){
+    const matEquipo=matTela(0x3a3d33,2);
+    torso.add(cajaRedondeada(0.3*corp,0.3,0.045,matEquipo,0,0.34,0.155)); // panel pectoral
+    for(let pI=0;pI<3;pI++)
+      torso.add(cajaRedondeada(0.075,0.11,0.04,matEquipo,(pI-1)*0.095,0.2,0.175)); // pouches
+    torso.add(cajaRedondeada(0.3*corp,0.035,0.05,matColor(0x22241e,.95),0,0.47,0.155)); // tira MOLLE
     torso.add(cajaRedondeada(0.07,0.16,0.05,matColor(0x2a241c,.8),0.24*corp,-0.02,0.08)); // funda
     torso.add(cajaRedondeada(0.045,0.13,0.045,matColor(0x3d5a6b,.6),-0.24*corp,0.0,0.07)); // cantimplora
     torso.add(cajaRedondeada(0.05,0.09,0.03,matColor(0x1c1e22,.6),-0.15,0.5,0.17));       // radio
@@ -2295,7 +2355,7 @@ function humanoide(opciones={}){
   }
   // --- Brazos: hombro + antebrazo + mano, pivotes en hombro y codo ---
   for(const [nombre,lado] of [['brazoIzq',-1],['brazoDer',1]]){
-    const hombro=new THREE.Group();hombro.position.set(lado*0.26*corp,0.52,0);
+    const hombro=new THREE.Group();hombro.position.set(lado*0.245*corp,0.52,0);
     torso.add(hombro);
     const manga=pieza(new THREE.CylinderGeometry(0.068*corp,0.058*corp,0.3,12),
       a.chaqueta?matTela(a.chaqueta,zombi?5:1):matCamisa,0,-0.15,0);
@@ -2309,6 +2369,9 @@ function humanoide(opciones={}){
     const antebrazo=pieza(new THREE.CylinderGeometry(0.05*corp,0.04*corp,a.acechador?0.4:0.28,12),
       zombi||!a.chaqueta?matPiel:(a.chaqueta?matTela(a.chaqueta,1):matPiel),0,-0.14,0);
     codo.add(antebrazo);
+    codo.add(pieza(new THREE.CylinderGeometry(0.056*corp,0.052*corp,0.07,12),
+      matColor(zombi?0x4a4238:0x2e2c26,.95),0,-0.255,0)); // puño del guante
+    codo.add(cajaRedondeada(0.085,0.1,0.03,matColor(0x2a2c26,.92),0,-0.01,-0.052)); // codera
     const mano=pieza(new THREE.SphereGeometry(0.06,10,8),matPiel,0,-0.31,0.01);
     mano.scale.set(0.85,1.15,0.95);codo.add(mano);
     for(let i=0;i<4;i++){ // dedos (garras en zombis, dedos en supervivientes)
@@ -2325,7 +2388,7 @@ function humanoide(opciones={}){
   // --- Cabeza: cuello, cráneo, cara, pelo o gorra/casco ---
   const cabeza=new THREE.Group();cabeza.position.y=0.62;torso.add(cabeza);
   cabeza.add(pieza(new THREE.CylinderGeometry(0.055,0.065,0.12,10),matPiel,0,0.02,0));
-  const craneo=pieza(new THREE.SphereGeometry(0.134,22,17),matPiel,0,0.2,0);
+  const craneo=pieza(new THREE.SphereGeometry(0.128,24,18),matPiel,0,0.2,0);
   craneo.scale.set(0.9,1.13,0.97);cabeza.add(craneo);
   const mandibula=pieza(new THREE.SphereGeometry(0.1,14,10),matPiel,0,0.1,0.045);
   mandibula.scale.set(0.9,0.75,0.9);cabeza.add(mandibula);
@@ -2772,11 +2835,11 @@ function _matrizArbol(arbol,temblor){
   _eArbol.set(Math.sin(temblor*22)*.028*temblor,arbol.rot,Math.cos(temblor*19)*.034*temblor);
   _qArbol.setFromEuler(_eArbol);
   _vArbol.set(arbol.x,arbol.h+1.3*esc,arbol.z);_sArbol.set(esc,esc,esc);
-  _m4Arbol.compose(_vArbol,_qArbol,_sArbol);mallas.troncos.setMatrixAt(i,_m4Arbol);
+  _m4Arbol.compose(_vArbol,_qArbol,_sArbol);if(window.__construccionLista)_ponerMatrizInstancia(mallas.troncos,i,_m4Arbol);else mallas.troncos.setMatrixAt(i,_m4Arbol);
   _vArbol.set(arbol.x,arbol.h+(arbol.esPino?5.4:4.6)*esc,arbol.z);
   _sArbol.set(esc,esc*(arbol.esPino?1:.92),esc);
   _m4Arbol.compose(_vArbol,_qArbol,_sArbol);
-  (arbol.esPino?mallas.pinos:mallas.robles).setMatrixAt(i,_m4Arbol);
+  if(window.__construccionLista)_ponerMatrizInstancia(arbol.esPino?mallas.pinos:mallas.robles,i,_m4Arbol);else (arbol.esPino?mallas.pinos:mallas.robles).setMatrixAt(i,_m4Arbol);
   for(let tI=0;tI<2;tI++){
     _eArbol.set(Math.sin(temblor*22+tI)*.04*temblor,arbol.rot+tI*Math.PI/2,
       Math.cos(temblor*19+tI)*.045*temblor);
@@ -2784,7 +2847,7 @@ function _matrizArbol(arbol,temblor){
     _vArbol.set(arbol.x,arbol.h+(arbol.esPino?5.6:4.9)*esc,arbol.z);
     _sArbol.set(esc*(arbol.esPino?.82:1.08),esc*(arbol.esPino?1.22:.96),esc);
     _m4Arbol.compose(_vArbol,_qArbol,_sArbol);
-    mallas.tarjetasCopa.setMatrixAt(i*2+tI,_m4Arbol);
+    if(window.__construccionLista)_ponerMatrizInstancia(mallas.tarjetasCopa,i*2+tI,_m4Arbol);else mallas.tarjetasCopa.setMatrixAt(i*2+tI,_m4Arbol);
   }
   mallas.troncos.instanceMatrix.needsUpdate=true;
   mallas.pinos.instanceMatrix.needsUpdate=true;
@@ -2942,6 +3005,48 @@ recortadaVisual.add(caja(new THREE.MeshStandardMaterial({color:0xb3261e,roughnes
 recortadaVisual.visible=false;
 armaVisual.add(pistolaVisual,bateVisual,escopetaVisual,rifleVisual,macheteVisual,ballestaVisual,recortadaVisual);
 const VISUALES_ARMA={pistola:pistolaVisual,bate:bateVisual,escopeta:escopetaVisual,rifle:rifleVisual,machete:macheteVisual,ballesta:ballestaVisual,recortada:recortadaVisual};
+{ // Detalle de armas: miras, cargadores, rieles, correas y desgaste
+  const matMetalArma=new THREE.MeshStandardMaterial({color:0x23262b,roughness:.38,metalness:.78,envMap:texEntorno,envMapIntensity:.6});
+  const matMetalClaro=new THREE.MeshStandardMaterial({color:0x3d4148,roughness:.45,metalness:.7,envMap:texEntorno,envMapIntensity:.5});
+  const matMaderaArma=conRelieve(new THREE.MeshStandardMaterial({map:texMadera,color:0xb08a62,roughness:.82}),texMadera,1.8,.4);
+  const add=(grupo,mat,w,h,d,x,y,z,rz=0,rx=0)=>{
+    const m=caja(mat,w,h,d,x,y,z);m.rotation.z=rz;m.rotation.x=rx;grupo.add(m);return m;};
+  // Pistola: corredera con estrias, martillo, guardamonte, cargador
+  for(let i=0;i<4;i++)add(pistolaVisual,matMetalClaro,.078,.09,.018,0,.01,-.1+i*.045);
+  add(pistolaVisual,matMetalArma,.05,.05,.07,0,.03,-.19);            // martillo
+  add(pistolaVisual,matMetalArma,.045,.1,.16,0,-.1,.06);             // guardamonte
+  add(pistolaVisual,matMetalClaro,.055,.16,.075,0,-.2,-.085,.1);     // cargador
+  add(pistolaVisual,matMetalArma,.018,.05,.018,0,.1,.2);             // punto de mira
+  // Escopeta: canon, tubo cargador, guardamanos estriado, cantonera
+  const canonEsc=pieza(new THREE.CylinderGeometry(.032,.032,1.05,12),matMetalArma,0,.075,.3);
+  canonEsc.rotation.x=Math.PI/2;escopetaVisual.add(canonEsc);
+  const tuboEsc=pieza(new THREE.CylinderGeometry(.026,.026,.8,10),matMetalClaro,0,.005,.28);
+  tuboEsc.rotation.x=Math.PI/2;escopetaVisual.add(tuboEsc);
+  for(let i=0;i<5;i++)add(escopetaVisual,matMaderaArma,.125,.115,.035,0,-.04,.2+i*.07);
+  add(escopetaVisual,matMetalArma,.1,.17,.04,0,-.06,-.55);           // cantonera
+  add(escopetaVisual,matMetalArma,.02,.045,.02,0,.13,.78);           // mira delantera
+  // Rifle: canon largo, bocacha, cargador curvo, cerrojo, anillas de mira, correa
+  const canonRif=pieza(new THREE.CylinderGeometry(.026,.03,1.35,12),matMetalArma,0,.07,.42);
+  canonRif.rotation.x=Math.PI/2;rifleVisual.add(canonRif);
+  add(rifleVisual,matMetalClaro,.055,.055,.11,0,.07,1.08);           // bocacha
+  add(rifleVisual,matMetalArma,.06,.2,.09,0,-.14,.08,.22);           // cargador
+  add(rifleVisual,matMetalClaro,.1,.035,.035,.07,.03,-.12);          // cerrojo
+  for(const dz of[-.06,.16])add(rifleVisual,matMetalArma,.075,.06,.03,0,.105,dz); // anillas
+  add(rifleVisual,matMaderaArma,.085,.13,.5,0,-.045,.34);            // guardamanos
+  add(rifleVisual,matMetalArma,.09,.18,.045,0,-.06,-.68);            // cantonera
+  const correa=pieza(new THREE.TorusGeometry(.34,.014,6,20,Math.PI),
+    matTela(0x3d4f2c,1),0,-.18,.05);
+  correa.rotation.y=Math.PI/2;correa.rotation.z=Math.PI;rifleVisual.add(correa);
+  // Machete: filo claro y remaches; bate: clavos y cinta
+  add(macheteVisual,matMetalClaro,.012,.055,.62,.032,0,.3);
+  for(let i=0;i<3;i++)add(macheteVisual,matMetalClaro,.05,.02,.02,0,0,-.16+i*.07);
+  for(let i=0;i<6;i++){
+    const clavo=pieza(new THREE.ConeGeometry(.012,.07,6),matMetalClaro,
+      Math.sin(i*2.4)*.045,-.08+i*.1,Math.cos(i*2.4)*.045);
+    clavo.rotation.z=Math.sin(i*2.4)*1.2;clavo.rotation.x=-Math.cos(i*2.4)*1.2;
+    bateVisual.add(clavo);
+  }
+}
 armaVisual.position.set(0.24,1.36,0.52);
 grupoJugador.add(armaVisual);
 // Primera persona: arma y manos pegadas a la cámara (sin ver tu cuerpo)
@@ -2976,8 +3081,9 @@ function esPrimera(){return ajustes.vista==='primera';}
 function aplicarVista(){
   const primera=esPrimera()&&!vehiculoActual;
   if(typeof visualJugador!=='undefined')visualJugador.grupo.visible=!primera;
-  armaVisual.visible=!primera;
+  armaVisual.visible=!primera&&!(window.__construccionLista&&cargandoTronco);
   vistaArma.visible=primera&&jugando;
+  if(window.__construccionLista)aplicarCargandoTronco();
   if(primera&&accionLocal&&ACCIONES[accionLocal.tipo].herramienta)
     for(const v of Object.values(vistaArmas))v.visible=false;
   else if(primera&&typeof jugador!=='undefined')
@@ -4184,7 +4290,10 @@ function cargarModelo(ruta){
     cacheModelos.set(ruta,new Promise((resolver,reject)=>{
       cargadorGLTF.load(ruta,gltf=>{
         gltf.scene.traverse(nodo=>{
-          if(nodo.isMesh){nodo.castShadow=true;nodo.receiveShadow=true;}
+          if(nodo.isMesh){nodo.castShadow=true;nodo.receiveShadow=true;
+            // IBL suave en GLB: sin esto el ambiente global los lava a plastico
+            const mats=Array.isArray(nodo.material)?nodo.material:[nodo.material];
+            for(const m of mats)if(m&&m.isMeshStandardMaterial)m.envMapIntensity=.22;}
         });
         resolver(gltf);
       },undefined,reject);
@@ -4663,7 +4772,8 @@ addEventListener('keydown',e=>{
   const T=ajustes.teclas;
   const teclaMochila=e.code===T.mochila||e.code==='Tab'||e.code==='KeyI';
   if(e.code==='Escape'){
-    if(panelAbierto)cerrarPanel();       // Esc cierra mochila/mapa, no pausa encima
+    if(window.__construccionLista&&fantasma){cancelarFantasma();aviso('Plano cancelado.',1.8);}
+    else if(panelAbierto)cerrarPanel();       // Esc cierra mochila/mapa, no pausa encima
     else alternarPausa();
     return;
   }
@@ -4679,6 +4789,7 @@ addEventListener('keydown',e=>{
   if(teclaMochila){alternarPanel('inventario');return;}
   if(e.code===T.mapa){alternarMapa();return;}
   if(e.code===T.diario){alternarPanel('diario');return;}
+  if(e.code===T.planos||e.code==='KeyK'){alternarPanel('menuConstruccion');return;}
   if(e.code===T.vista||e.code==='KeyV'){alternarVista();return;}
   if(e.code===T.silencio){silencioTotal=!silencioTotal;if(musica){musica.gananciaTension.gain.value=0;musica.gananciaLluvia.gain.value=0;}aplicarVolumen();aviso(silencioTotal?'Sonido silenciado':'Sonido activado',2.5);}
   if(e.code===T.linterna||e.code==='KeyL')alternarLinterna();
@@ -4701,13 +4812,17 @@ addEventListener('keydown',e=>{
   if(e.code===T.beber)beber();
   if(e.code==='KeyC')craftear();
   if(e.code==='KeyX')craftearMunicion();
-  if(e.code==='KeyG')alternarAntorcha();
+  if(e.code===T.rotarPlano||e.code==='KeyO'){
+    if(window.__construccionLista&&fantasma){fantasma.rot+=Math.PI/12;actualizarFantasma(0);}}
+  if(e.code===T.soltarTronco||e.code==='KeyG'){
+    if(window.__construccionLista&&cargandoTronco)soltarTroncoLocal();
+    else alternarAntorcha();}
   if(e.code==='KeyZ')colocarTrampa();
   if(e.code===T.vehiculo)alternarVehiculo();
   if(e.code===T.construir)intentarAsentamiento();
   if(e.code===T.huerto)intentarHuerto();
   if(e.code===T.muros)intentarMuros();
-  if(e.code===T.saltar&&jugador.y<=alturaSuelo(jugador.x,jugador.z)+0.05)jugador.vy=5.4;
+  if(e.code===T.saltar&&jugador.y<=alturaSuelo(jugador.x,jugador.z,jugador.y)+0.05)jugador.vy=5.4;
 });
 addEventListener('keyup',e=>{teclas[e.code]=false;});
 function recapturarRaton(){
@@ -4726,13 +4841,21 @@ addEventListener('mousemove',e=>{
 addEventListener('mousedown',e=>{
   if(!jugando||panelAbierto||document.pointerLockElement!==canvas)return;
   if(e.button===1){e.preventDefault();marcarPing();return;}
+  if(window.__construccionLista&&fantasma){
+    if(e.button===0)colocarFantasma();
+    else if(e.button===2){cancelarFantasma();aviso('Plano cancelado.',1.8);}
+    return;
+  }
   if(e.button===0)atacar();
-  if(e.button===2&&esArmaFuego(jugador.arma)&&!jugador.caido)apuntando=true;
+  if(e.button===2&&esArmaFuego(jugador.arma)&&!jugador.caido&&!(window.__construccionLista&&cargandoTronco))apuntando=true;
 });
 addEventListener('mouseup',e=>{if(e.button===2)apuntando=false;});
 addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('wheel',e=>{
   if(!jugando||panelAbierto||enPausa)return;
+  if(window.__construccionLista&&fantasma){
+    fantasma.rot+=(e.deltaY>0?1:-1)*Math.PI/12;actualizarFantasma(0);return;
+  }
   ciclarArma(e.deltaY>0?1:-1);
 },{passive:true});
 
@@ -4841,6 +4964,7 @@ function alternarPanel(nombre){
   limpiarTeclas();
   if(document.pointerLockElement===canvas)document.exitPointerLock(); // cursor para usar objetos
   if(nombre==='inventario'){rellenarInventario();
+  }else if(nombre==='menuConstruccion'){rellenarMenuConstruccion();
   }else{
     const enBase=supervivientes.filter(s=>s.estado==='base').length;
     $('diarioTexto').innerHTML=
@@ -4892,6 +5016,9 @@ function direccionCamara(){
 }
 function atacar(){
   if(jugador.caido||jugador.muerto)return;
+  if(window.__construccionLista&&cargandoTronco){
+    aviso('Con un tronco al hombro no puedes atacar. Suéltalo con G.',2.4);return;}
+  if(window.__construccionLista&&fantasma)return;
   const ahora=performance.now()/1000;
   const def=ARMAS[jugador.arma];
   if(ahora-jugador.ultimoDisparo<def.cadencia)return;
@@ -5418,6 +5545,15 @@ function detectarInteraccion(){
   if(mejor){interaccionActual=mejor;
     $('interactuarTexto').textContent=mejor.texto;
     $('interactuar').style.display='block';return;}
+  if(window.__construccionLista){
+    const interConstruccion=interaccionConstruccion();
+    if(interConstruccion&&(interConstruccion.tipo!=='planoSinTronco')){
+      interaccionActual=interConstruccion;
+      $('interactuarTexto').textContent=interConstruccion.texto;
+      $('interactuar').style.display='block';return;
+    }
+    if(interConstruccion)mejor=interConstruccion;
+  }
   // Ambiente interactuable: puertas, cajas, pozos, camas, hogueras…
   let mejorMundo=null,distMundo=4.6;
   for(const entrada of interactuables){
@@ -5487,7 +5623,7 @@ function detectarInteraccion(){
     for(const arbol of posicionesArboles){
       if(arbol.taladoHasta&&performance.now()/1000<arbol.taladoHasta)continue;
       const d=Math.hypot(jugador.x-arbol.x,jugador.z-arbol.z);
-      if(d<3.4){mejor={tipo:'talar',arbol,texto:'Talar árbol (+4 madera)'};break;}
+      if(d<3.4){mejor={tipo:'talar',arbol,texto:'Talar árbol 🌲 (caerá y dejará troncos)'};break;}
     }
   }
   interaccionActual=mejor;
@@ -5510,6 +5646,9 @@ function interactuar(){
       ?(accion.animal.vida<92&&inventario.comida>0?'alimentar':'acariciar'):'acariciar');
   else if(accion.tipo==='talar')iniciarAccion('talar',
     {arbol:accion.arbol,x:accion.arbol.x,z:accion.arbol.z});
+  if(['tronco','ponerTronco','planoSinTronco','puertaConstruccion','hogueraConstruccion'].includes(accion.tipo)){
+    ejecutarInteraccionConstruccion(accion);return;
+  }
   if(accion.tipo==='reanimar'){
     reanimando={id:accion.remoto.id,nombre:accion.remoto.nombre,
       hasta:performance.now()/1000+3};
@@ -5604,15 +5743,20 @@ function interactuar(){
     const arbol=accion.arbol;
     if(!arbol||(arbol.taladoHasta&&performance.now()/1000<arbol.taladoHasta)){
       aviso('Ese árbol ya está talado. Busca otro.');return;}
-    if(pesoActual()+4*RECURSOS.madera.peso>CAPACIDADES[mochilaNivel]){
-      aviso('Mochila llena de madera.');return;
-    }
     if(jugador.ultimaTala&&performance.now()/1000-jugador.ultimaTala<1.4)return;
     jugador.ultimaTala=performance.now()/1000;
-    arbol.taladoHasta=performance.now()/1000+240; // rebrote: 4 minutos
-    inventario.madera+=4;sonido('golpe');
-    estallar(jugador.x,alturaTerreno(jugador.x,jugador.z)+1.4,jugador.z,0x8bc34a,12,2.6);
-    aviso('+4 madera',1.6);
+    // Ramas y leña pequeña a la mochila; el tronco gordo cae al suelo
+    const leña=Math.min(2,Math.max(0,Math.floor((CAPACIDADES[mochilaNivel]-pesoActual())/RECURSOS.madera.peso)));
+    inventario.madera+=leña;
+    sonido('golpe');
+    estallar(arbol.x,alturaTerreno(arbol.x,arbol.z)+1.4,arbol.z,0x8bc34a,14,2.6);
+    if(modoRed==='invitado'){
+      arbol.taladoHasta=performance.now()/1000+240;
+      enviarAlAnfitrion({tipo:'talarArbol',indice:posicionesArboles.indexOf(arbol)});
+      aviso('🌲 El árbol cae… recoge los troncos del suelo con E / F.',3.6);
+    }else if(talarArbolAutoritativo(arbol,jugador)){
+      aviso(`🌲 ¡Árbol talado!${leña?' +'+leña+' madera.':''} Recoge un tronco del suelo con E / F y construye con K.`,4.2);
+    }
   }
 }
 // ---------- Ciclo día/noche ----------
@@ -5646,7 +5790,7 @@ function actualizarCielo(dt){
   cielo.material.uniforms.solColor.value.copy(mezclarColor(a.sol,b.sol,t));
   escena.fog.color.copy(mezclarColor(a.niebla,b.niebla,t));
   const amanecer=Math.max(0,1-Math.abs(horaDecimal-7.2)/1.6);
-  escena.fog.density=(horaDecimal>20.5||horaDecimal<5.5?0.0046:0.00202+amanecer*0.0017)*(window.__factorNiebla||1);
+  escena.fog.density=(horaDecimal>20.5||horaDecimal<5.5?0.0039:0.00168+amanecer*0.0015)*(window.__factorNiebla||1);
   renderer.toneMappingExposure=a.exposicion+(b.exposicion-a.exposicion)*t;
   ambiente.intensity=a.ambiente+(b.ambiente-a.ambiente)*t;
   ambiente.color.copy(mezclarColor(a.abajo,b.abajo,t)).lerp(_colorTmpC.setHex(0xffffff),0.35);
@@ -5724,8 +5868,8 @@ function actualizarJugador(dt,tiempo){
   if(teclas[ajustes.teclas.derecha]){mx+=derecha.x;mz+=derecha.z;}
   if(teclas[ajustes.teclas.izquierda]){mx-=derecha.x;mz-=derecha.z;}
   agachado=!!(teclas[ajustes.teclas.agacharse]||teclas.KeyC)&&!vehiculoActual;
-  const corriendo=(teclas[ajustes.teclas.correr]||teclas.ShiftRight)&&jugador.energia>2&&!apuntando&&!agachado;
-  const velocidadObjetivo=(mx||mz)?(corriendo?7.4:apuntando?2.1:agachado?2.3:4.5):0;
+  const corriendo=(teclas[ajustes.teclas.correr]||teclas.ShiftRight)&&jugador.energia>2&&!apuntando&&!agachado&&!(window.__construccionLista&&cargandoTronco);
+  const velocidadObjetivo=(mx||mz)?((window.__construccionLista&&cargandoTronco)?2.55:corriendo?7.4:apuntando?2.1:agachado?2.3:4.5):0;
   jugador.velocidad+=(velocidadObjetivo-jugador.velocidad)*Math.min(dt*9,1);
   if(mx||mz){
     const largo=Math.hypot(mx,mz);mx/=largo;mz/=largo;
@@ -5747,7 +5891,7 @@ function actualizarJugador(dt,tiempo){
   }
   if(!corriendo)jugador.energia=Math.min(100,jugador.energia+dt*7);
   // Salto y gravedad
-  const suelo=alturaSuelo(jugador.x,jugador.z);
+  const suelo=alturaSuelo(jugador.x,jugador.z,jugador.y);
   jugador.vy-=16*dt;jugador.y+=jugador.vy*dt;
   if(jugador.y<suelo){jugador.y=suelo;jugador.vy=0;}
   grupoJugador.position.set(jugador.x,jugador.y,jugador.z);
@@ -5782,7 +5926,9 @@ function actualizarJugador(dt,tiempo){
     if(accionLocal){
       const fAcc=(performance.now()/1000-accionLocal.inicio)/accionLocal.duracion;
       if(fAcc<1)animarAccion(visualJugador,accionLocal.tipo,fAcc,tiempo);
-    }else if(alturaTerreno(jugador.x,jugador.z)<0.18&&jugador.velocidad>0.6
+    }
+    if(window.__construccionLista&&cargandoTronco&&!accionLocal)poseCargandoTronco(visualJugador);
+    else if(alturaTerreno(jugador.x,jugador.z)<0.18&&jugador.velocidad>0.6
              &&!dentroDeCueva(jugador.x,jugador.z)){
       animarAccion(visualJugador,'vadear',0.5,tiempo); // vadear/nadar en la orilla
     }
@@ -5834,6 +5980,30 @@ function actualizarZombis(dtBase,tiempo,esNoche){
         zombi.velocidadActual=velocidad;
       }else zombi.velocidadActual=0;
       zombi.grupo.rotation.y=Math.atan2(dx,dz);
+      // Construcciones: pinchos hieren; muros/puertas/cabaña reciben golpes
+      if(window.__construccionLista&&zombi.estado==='persiguiendo'&&dist>2.1){
+        for(const pieza of piezasConstruccion){
+          if(!pieza.completa)continue;
+          const dp=Math.hypot(zombi.x-pieza.x,zombi.z-pieza.z);
+          if(pieza.tipo==='pinchos'&&dp<2.3){
+            const ahoraP=performance.now()/1000;
+            if(ahoraP-(zombi.ultimoPincho||0)>1.1){
+              zombi.ultimoPincho=ahoraP;danarZombi(zombi,16,'pinchos');
+              estallar(zombi.x,alturaTerreno(zombi.x,zombi.z)+1,zombi.z,0xa63d40,8,2.2);
+            }
+          }else if(['muro','puerta','cabana','torre'].includes(pieza.tipo)
+                   &&dp<PLANOS[pieza.tipo].radio+1.15){
+            const entre=(pieza.x-zombi.x)*(objetivo.x-zombi.x)
+                       +(pieza.z-zombi.z)*(objetivo.z-zombi.z)>0;
+            const ahoraP=performance.now()/1000;
+            if(entre&&ahoraP-zombi.ultimoAtaque>1.05){
+              zombi.ultimoAtaque=ahoraP;zombi.ataqueVisual=1;zombi.accionActual=null;
+              danarPiezaConstruccion(pieza,zombi.def.dano*0.55);
+            }
+            break;
+          }
+        }
+      }
       if(zombi.estado==='persiguiendo'&&dist<1.9){
         const ahora=performance.now()/1000;
         if(ahora-zombi.ultimoAtaque>1.05){
@@ -5852,7 +6022,7 @@ function actualizarZombis(dtBase,tiempo,esNoche){
       zombi.velocidadActual=velocidad*0.32;
     }
     zombi.grupo.position.set(zombi.x,
-      alturaSuelo(zombi.x,zombi.z)+Math.abs(Math.sin(tiempo*3.4+zombi.fase))*0.05,zombi.z);
+      alturaSuelo(zombi.x,zombi.z,zombi.grupo.position.y)+Math.abs(Math.sin(tiempo*3.4+zombi.fase))*0.05,zombi.z);
     zombi.grupo.rotation.z=Math.sin(tiempo*2.6+zombi.fase)*0.045;  // tambaleo
     zombi.ataqueVisual=Math.max(0,(zombi.ataqueVisual||0)-dt*3.2);
     if(_dFoco<120)animarHumanoide(zombi.visual,zombi.velocidadActual,tiempo+zombi.fase,zombi.ataqueVisual);
@@ -5932,7 +6102,7 @@ function actualizarSupervivientes(dt,tiempo){
       moverConColisiones(s,Math.sin(rumbo)*0.9*dt,Math.cos(rumbo)*0.9*dt);
       s.grupo.rotation.y=rumbo;velocidadActual=0.9;
     }
-    s.grupo.position.set(s.x,alturaSuelo(s.x,s.z),s.z);
+    s.grupo.position.set(s.x,alturaSuelo(s.x,s.z,s.grupo.position.y),s.z);
     const _dSup=Math.hypot(s.x-jugador.x,s.z-jugador.z);
     s.grupo.visible=_dSup<185;
     if(_dSup<120){
@@ -6046,6 +6216,792 @@ function actualizarCamara(dt,tiempo){
   camara.position.lerp(deseada,Math.min(dt*11,1));
   camara.lookAt(objetivo);
 }
+
+// ============================================================
+//  CONSTRUCCIÓN CON TRONCOS (tipo The Forest)
+//  Talar -> el árbol cae y deja troncos físicos -> cargar uno al
+//  hombro (lento, sin disparar) -> plano fantasma verde/rojo ->
+//  colocar tronco a tronco hasta completar la pieza.
+//  Piezas y troncos se dibujan con InstancedMesh (3 mallas para
+//  todo) y se reconstruyen solo al cambiar o al moverte lejos:
+//  coste fijo y bajo aunque haya decenas de piezas.
+// ============================================================
+const LIMITE_PIEZAS=70,LIMITE_TRONCOS_SUELO=160;
+const _seg=(x,y,z,largo,eje='x',r=0.16,forma='tronco',extra={})=>({
+  x,y,z,largo,r,forma,
+  rx:eje==='z'?Math.PI/2:(extra.rx||0),
+  ry:extra.ry||0,
+  rz:eje==='x'?Math.PI/2:(extra.rz||0),
+  puerta:!!extra.puerta});
+const PLANOS={
+  muro:{nombre:'Muro de troncos',icono:'🧱',radio:2.1,vida:420,
+    desc:'Defensa recta de 4 m. Los infectados tendrán que romperla.',
+    segmentos:()=>[
+      ...[-1.8,-1.35,-.9,-.45,0,.45,.9,1.35,1.8].map(x=>_seg(x,1.3,0,2.6,'y',.2)),
+      _seg(0,2.25,.17,4.1,'x',.13),_seg(0,.65,.17,4.1,'x',.13)],
+    colisionadores:[[-1.5,0,.62],[0,0,.62],[1.5,0,.62]]},
+  puerta:{nombre:'Puerta de troncos',icono:'🚪',radio:1.6,vida:360,
+    desc:'Marco con hoja abatible: ábrela y ciérrala con E / F.',
+    segmentos:()=>[
+      _seg(-1.15,1.35,0,2.7,'y',.18),_seg(1.15,1.35,0,2.7,'y',.18),
+      _seg(0,2.72,0,2.7,'x',.15),
+      ...[-.72,-.36,0,.36,.72].map(x=>_seg(x,1.25,0,2.4,'y',.16,'tronco',{puerta:true})),
+      _seg(-.05,1.85,.13,1.7,'x',.1,'tronco',{puerta:true}),
+      _seg(-.05,.62,.13,1.7,'x',.1,'tronco',{puerta:true})],
+    colisionadores:[[-1.15,0,.42],[1.15,0,.42],[0,0,.78]]},
+  suelo:{nombre:'Plataforma / suelo',icono:'🟫',radio:2.5,vida:520,
+    desc:'Suelo elevado de 4×4 m: base para tu refugio, se puede subir.',
+    segmentos:()=>[
+      _seg(0,.18,-1.5,4.2,'x',.17),_seg(0,.18,1.5,4.2,'x',.17),
+      ...[-1.65,-1.1,-.55,0,.55,1.1,1.65].map(x=>_seg(x,.42,0,4.1,'z',.17)),
+      _seg(0,.62,-1.95,4.2,'x',.12),_seg(0,.62,1.95,4.2,'x',.12)],
+    colisionadores:[],soporte:(lx,lz)=>(Math.abs(lx)<2.05&&Math.abs(lz)<2.05)?.58:null},
+  techo:{nombre:'Techo inclinado',icono:'🏠',radio:2.5,vida:460,
+    desc:'Cubierta a dos aguas sobre postes. Ponla sobre muros o sola.',
+    segmentos:()=>[
+      _seg(-1.85,1.35,-1.85,2.7,'y',.15),_seg(1.85,1.35,-1.85,2.7,'y',.15),
+      _seg(-1.85,1.35,1.85,2.7,'y',.15),_seg(1.85,1.35,1.85,2.7,'y',.15),
+      _seg(0,3.28,0,4.5,'x',.15),
+      _seg(-1.35,2.72,-1.02,2.75,'z',.14,'tronco',{rx:Math.PI/2-.62}),
+      _seg(0,2.72,-1.02,2.75,'z',.14,'tronco',{rx:Math.PI/2-.62}),
+      _seg(1.35,2.72,-1.02,2.75,'z',.14,'tronco',{rx:Math.PI/2-.62}),
+      _seg(-1.35,2.72,1.02,2.75,'z',.14,'tronco',{rx:Math.PI/2+.62}),
+      _seg(0,2.72,1.02,2.75,'z',.14,'tronco',{rx:Math.PI/2+.62}),
+      _seg(1.35,2.72,1.02,2.75,'z',.14,'tronco',{rx:Math.PI/2+.62})],
+    colisionadores:[[-1.85,-1.85,.34],[1.85,-1.85,.34],[-1.85,1.85,.34],[1.85,1.85,.34]],
+    soporte:(lx,lz)=>(Math.abs(lx)<2.1&&Math.abs(lz)<2.1)?3.42-Math.abs(lz)*.62:null},
+  torre:{nombre:'Torre de vigilancia',icono:'🗼',radio:3.1,vida:760,
+    desc:'Plataforma alta con rampa y barandilla para vigilar la isla.',
+    segmentos:()=>[
+      _seg(-1.7,1.6,-1.7,3.4,'y',.18),_seg(1.7,1.6,-1.7,3.4,'y',.18),
+      _seg(-1.7,1.6,1.2,3.4,'y',.18),_seg(1.7,1.6,1.2,3.4,'y',.18),
+      _seg(0,1.25,-1.72,3.8,'x',.12),_seg(-1.72,1.25,-.25,3.2,'z',.12),
+      _seg(1.72,1.25,-.25,3.2,'z',.12),
+      ...[-1.65,-1.1,-.55,0,.55,1.1,1.65].map(x=>_seg(x,3.28,-.25,3.4,'z',.17)),
+      _seg(0,4.05,-1.95,3.9,'x',.11),_seg(-1.95,4.05,-.25,3.6,'z',.11),
+      _seg(1.95,4.05,-.25,3.6,'z',.11),
+      _seg(-.75,1.55,2.85,3.9,'z',.14,'tronco',{rx:Math.PI/2-.72}),
+      _seg(.75,1.55,2.85,3.9,'z',.14,'tronco',{rx:Math.PI/2-.72}),
+      ...[[2.72,2.95],[2.15,3.5],[1.58,4.05],[1.0,4.6],[.45,5.15]]
+        .map(([y,z])=>_seg(0,y,z,1.9,'x',.12,'tronco',{rx:-.72}))],
+    colisionadores:[[-1.7,-1.7,.4],[1.7,-1.7,.4],[-1.7,1.2,.4],[1.7,1.2,.4]],
+    soporte:(lx,lz)=>{
+      if(Math.abs(lx)<2&&lz>-2&&lz<1.55)return 3.44;
+      if(Math.abs(lx)<1.05&&lz>=1.55&&lz<4.7)return Math.max(.2,3.44-(lz-1.55)*1.03);
+      return null;}},
+  puente:{nombre:'Puente de troncos',icono:'🌉',radio:3.8,vida:560,
+    desc:'Pasarela de 8 m para cruzar ríos, zanjas y la costa.',
+    segmentos:()=>[
+      _seg(-3.4,.55,-.95,1.5,'y',.16),_seg(-3.4,.55,.95,1.5,'y',.16),
+      _seg(3.4,.55,-.95,1.5,'y',.16),_seg(3.4,.55,.95,1.5,'y',.16),
+      _seg(0,.62,-.72,8,'x',.15),_seg(0,.62,0,8,'x',.15),_seg(0,.62,.72,8,'x',.15),
+      _seg(0,1.55,-1.05,8,'x',.1),_seg(0,1.55,1.05,8,'x',.1),
+      _seg(0,1.05,0,2.3,'z',.11)],
+    colisionadores:[],soporte:(lx,lz)=>(Math.abs(lx)<4.05&&Math.abs(lz)<1.15)?.8:null},
+  hoguera:{nombre:'Hoguera grande',icono:'🔥',radio:1.5,vida:300,
+    desc:'Fuego permanente: cocina en ella y ahuyenta la oscuridad.',
+    segmentos:()=>[
+      _seg(-.62,.24,-.3,1.7,'x',.15,'tronco',{ry:.5}),
+      _seg(.58,.24,.34,1.7,'x',.15,'tronco',{ry:-.45}),
+      _seg(-.3,.42,.55,1.55,'z',.14,'tronco',{ry:.35}),
+      _seg(.34,.42,-.52,1.55,'z',.14,'tronco',{ry:-.3}),
+      _seg(0,.62,0,1.45,'x',.13,'tronco',{ry:1.15}),
+      _seg(0,.18,0,1.1,'z',.12)],
+    colisionadores:[[0,0,.85]]},
+  pinchos:{nombre:'Defensa de pinchos',icono:'🦔',radio:1.9,vida:380,
+    desc:'Troncos afilados hacia fuera: hieren a los infectados que empujan.',
+    segmentos:()=>[
+      _seg(-1.55,.85,.35,1.9,'y',.15,'tronco',{rx:.42}),
+      _seg(1.55,.85,.35,1.9,'y',.15,'tronco',{rx:.42}),
+      _seg(0,1.18,.12,3.5,'x',.13),
+      _seg(-1.2,.72,-.55,1.9,'z',.17,'cono',{rx:Math.PI/2+.5}),
+      _seg(-.4,.72,-.55,1.9,'z',.17,'cono',{rx:Math.PI/2+.5}),
+      _seg(.4,.72,-.55,1.9,'z',.17,'cono',{rx:Math.PI/2+.5}),
+      _seg(1.2,.72,-.55,1.9,'z',.17,'cono',{rx:Math.PI/2+.5}),
+      _seg(0,.34,.45,3.4,'x',.12)],
+    colisionadores:[[-1.1,0,.5],[0,0,.5],[1.1,0,.5]]},
+  cabana:{nombre:'Cabaña básica',icono:'🛖',radio:3.2,vida:980,
+    desc:'Refugio completo por piezas: suelo, paredes, puerta y techo.',
+    segmentos:()=>[
+      _seg(0,.2,-1.6,4.6,'x',.17),_seg(0,.2,1.6,4.6,'x',.17),
+      _seg(-1.5,.44,0,4.3,'z',.15),_seg(-.5,.44,0,4.3,'z',.15),
+      _seg(.5,.44,0,4.3,'z',.15),_seg(1.5,.44,0,4.3,'z',.15),
+      _seg(-2.05,1.55,-2.05,2.5,'y',.16),_seg(2.05,1.55,-2.05,2.5,'y',.16),
+      _seg(-2.05,1.55,2.05,2.5,'y',.16),_seg(2.05,1.55,2.05,2.5,'y',.16),
+      ...[.85,1.3,1.75,2.2].map(y=>_seg(0,y,-2.08,4.3,'x',.17)),
+      ...[.85,1.3,1.75,2.2].map(y=>_seg(-2.08,y,0,4.3,'z',.17)),
+      ...[.85,1.3,1.75,2.2].map(y=>_seg(2.08,y,0,4.3,'z',.17)),
+      ...[.85,1.3,1.75,2.2].map(y=>_seg(-1.55,y,2.08,1.5,'x',.17)),
+      ...[.85,1.3,1.75,2.2].map(y=>_seg(1.55,y,2.08,1.5,'x',.17)),
+      _seg(0,2.85,2.08,4.4,'x',.14),
+      _seg(0,3.85,0,4.9,'x',.15),
+      _seg(-1.4,3.32,-1.08,2.9,'z',.14,'tronco',{rx:Math.PI/2-.58}),
+      _seg(0,3.32,-1.08,2.9,'z',.14,'tronco',{rx:Math.PI/2-.58}),
+      _seg(1.4,3.32,-1.08,2.9,'z',.14,'tronco',{rx:Math.PI/2-.58}),
+      _seg(-1.4,3.32,1.08,2.9,'z',.14,'tronco',{rx:Math.PI/2+.58}),
+      _seg(0,3.32,1.08,2.9,'z',.14,'tronco',{rx:Math.PI/2+.58}),
+      _seg(1.4,3.32,1.08,2.9,'z',.14,'tronco',{rx:Math.PI/2+.58})],
+    colisionadores:[[-1.6,-2.05,.55],[0,-2.05,.55],[1.6,-2.05,.55],
+      [-2.05,-1.2,.5],[-2.05,1.2,.5],[2.05,-1.2,.5],[2.05,1.2,.5],
+      [-1.55,2.05,.55],[1.55,2.05,.55]],
+    soporte:(lx,lz)=>(Math.abs(lx)<2.15&&Math.abs(lz)<2.15)?.6:null}
+};
+for(const def of Object.values(PLANOS))def.coste=def.segmentos().length;
+
+const piezasConstruccion=[];   // {id,tipo,x,y,z,rot,hechos,vida,completa,puertaAbierta,colisionadores,llama}
+const troncosSuelo=[];         // {id,x,z,rot}
+let contadorPieza=1,contadorTronco=1;
+let cargandoTronco=false;
+let fantasma=null;             // {tipo,x,y,z,rot,valido}
+const arbolesCayendo=[];       // {arbol,inicio,dirX,dirZ,conTroncos}
+let _cullingConstruccionX=1e9,_cullingConstruccionZ=1e9;
+
+// --- Mallas instanciadas compartidas (tronco / tabla / cono) ---
+const _geoTroncoInst=new THREE.CylinderGeometry(.5,.56,1,9);
+const _geoTablaInst=new THREE.BoxGeometry(1,1,1);
+const _geoConoInst=new THREE.ConeGeometry(.5,1,8);
+function _mallaInstanciada(geo,mat,capacidad){
+  const m=new THREE.InstancedMesh(geo,mat,capacidad);
+  m.count=0;m.frustumCulled=false;m.castShadow=true;m.receiveShadow=true;
+  m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  escena.add(m);return m;
+}
+const _instPiezas={
+  tronco:_mallaInstanciada(_geoTroncoInst,MAT.tronco,1500),
+  tabla:_mallaInstanciada(_geoTablaInst,MAT.madera,400),
+  cono:_mallaInstanciada(_geoConoInst,MAT.madera,320)};
+const _instTroncosSuelo=_mallaInstanciada(_geoTroncoInst,MAT.tronco,LIMITE_TRONCOS_SUELO);
+const _matFantasmaOk=new THREE.MeshBasicMaterial({color:0x51e07a,transparent:true,opacity:.42,depthWrite:false});
+const _matFantasmaMal=new THREE.MeshBasicMaterial({color:0xe04a3a,transparent:true,opacity:.42,depthWrite:false});
+const _instFantasma={
+  tronco:_mallaInstanciada(_geoTroncoInst,_matFantasmaOk,40),
+  tabla:_mallaInstanciada(_geoTablaInst,_matFantasmaOk,40),
+  cono:_mallaInstanciada(_geoConoInst,_matFantasmaOk,40)};
+for(const m of Object.values(_instFantasma)){m.castShadow=false;m.receiveShadow=false;}
+const _m4c=new THREE.Matrix4(),_qc=new THREE.Quaternion(),_qp=new THREE.Quaternion(),
+      _ec=new THREE.Euler(),_vc=new THREE.Vector3(),_sc=new THREE.Vector3();
+function _matrizSegmento(pieza,seg,destino){
+  let lx=seg.x,lz=seg.z,ry=seg.ry||0;
+  if(seg.puerta&&pieza.puertaAbierta){
+    // La hoja gira sobre su bisagra (x=-0,92)
+    const ang=-1.85,dx=lx+0.92,dz=lz;
+    lx=-0.92+dx*Math.cos(ang)-dz*Math.sin(ang);
+    lz=dx*Math.sin(ang)+dz*Math.cos(ang);ry+=ang;
+  }
+  const cos=Math.cos(pieza.rot),sen=Math.sin(pieza.rot);
+  _vc.set(pieza.x+lx*cos+lz*sen,pieza.y+seg.y,pieza.z-lx*sen+lz*cos);
+  _qp.setFromEuler(_ec.set(0,pieza.rot,0));
+  _qc.setFromEuler(_ec.set(seg.rx||0,ry,seg.rz||0));
+  _qp.multiply(_qc);
+  if(seg.forma==='tabla')_sc.set(seg.largo,seg.r*1.4,seg.r*2.4);
+  else _sc.set(seg.r*2,seg.largo,seg.r*2);
+  destino.compose(_vc,_qp,_sc);
+}
+function reconstruirInstanciasConstruccion(){
+  const conteos={tronco:0,tabla:0,cono:0};
+  const limite=ajustes.graficos==='baja'?130:ajustes.graficos==='media'?165:200;
+  for(const pieza of piezasConstruccion){
+    const d=Math.hypot(pieza.x-jugador.x,pieza.z-jugador.z);
+    if(pieza.llama)pieza.llama.visible=pieza.completa&&d<limite;
+    if(d>limite)continue;
+    const segmentos=PLANOS[pieza.tipo].segmentos();
+    const visibles=Math.min(pieza.hechos,segmentos.length);
+    for(let i=0;i<visibles;i++){
+      const seg=segmentos[i],malla=_instPiezas[seg.forma];
+      if(conteos[seg.forma]>=(seg.forma==='tronco'?1500:seg.forma==='tabla'?400:320))continue;
+      _matrizSegmento(pieza,seg,_m4c);
+      malla.setMatrixAt(conteos[seg.forma]++,_m4c);
+    }
+  }
+  for(const [forma,malla] of Object.entries(_instPiezas)){
+    malla.count=Math.min(conteos[forma],malla.instanceMatrix.array.length/16);
+    malla.instanceMatrix.needsUpdate=true;
+  }
+  let n=0;
+  for(const tronco of troncosSuelo){
+    if(Math.hypot(tronco.x-jugador.x,tronco.z-jugador.z)>limite)continue;
+    if(n>=LIMITE_TRONCOS_SUELO)break;
+    _vc.set(tronco.x,alturaTerreno(tronco.x,tronco.z)+.17,tronco.z);
+    _qc.setFromEuler(_ec.set(0,tronco.rot,Math.PI/2));
+    _sc.set(.34,3.1,.34);
+    _m4c.compose(_vc,_qc,_sc);
+    _instTroncosSuelo.setMatrixAt(n++,_m4c);
+  }
+  _instTroncosSuelo.count=n;
+  _instTroncosSuelo.instanceMatrix.needsUpdate=true;
+  _cullingConstruccionX=jugador.x;_cullingConstruccionZ=jugador.z;
+}
+// Tronco al hombro: visual local + primera persona
+const troncoHombro=new THREE.Mesh(_geoTroncoInst,MAT.tronco);
+troncoHombro.scale.set(.34,3.1,.34);
+troncoHombro.position.set(.34,1.52,-.1);
+troncoHombro.rotation.set(Math.PI/2.25,0,.12);
+troncoHombro.castShadow=true;troncoHombro.visible=false;
+grupoJugador.add(troncoHombro);
+const troncoVista=new THREE.Mesh(_geoTroncoInst,MAT.tronco);
+troncoVista.scale.set(.3,2.6,.3);
+troncoVista.position.set(.34,-.18,-.55);
+troncoVista.rotation.set(Math.PI/2.3,0,.35);
+troncoVista.visible=false;troncoVista.frustumCulled=false;
+vistaArma.add(troncoVista);
+function aplicarCargandoTronco(){
+  troncoHombro.visible=cargandoTronco;
+  troncoVista.visible=cargandoTronco;
+  armaVisual.visible=!cargandoTronco&&!esPrimera();
+  if(esPrimera())for(const v of Object.values(vistaArmas))v.visible=!cargandoTronco&&v===vistaArmas[jugador.arma];
+}
+function poseCargandoTronco(visual){
+  if(!visual||!visual.extremidades)return;
+  const e=visual.extremidades;
+  e.brazoDer.rotation.x=-2.55;e.brazoDer.rotation.z=-.55;e.codoDer.rotation.x=-.75;
+  e.brazoIzq.rotation.x=-.9;e.brazoIzq.rotation.z=.5;e.codoIzq.rotation.x=-1.15;
+  if(visual.torso)visual.torso.rotation.z=.07;
+}
+function troncoRemoto(remoto){
+  if(!remoto.troncoVisual){
+    remoto.troncoVisual=new THREE.Mesh(_geoTroncoInst,MAT.tronco);
+    remoto.troncoVisual.scale.set(.34,3.1,.34);
+    remoto.troncoVisual.position.set(.34,1.52,-.1);
+    remoto.troncoVisual.rotation.set(Math.PI/2.25,0,.12);
+    remoto.troncoVisual.castShadow=true;
+    remoto.grupo.add(remoto.troncoVisual);
+  }
+  remoto.troncoVisual.visible=!!remoto.cargandoTronco;
+}
+
+// --- Árboles que caen y troncos físicos ---
+function _ponerMatrizInstancia(malla,indice,matriz){
+  const mapa=malla.userData&&malla.userData._mapaTroceo;
+  const destino=mapa&&mapa.get(indice);
+  if(destino){destino.trozo.setMatrixAt(destino.i,matriz);
+    destino.trozo.instanceMatrix.needsUpdate=true;}
+  else{malla.setMatrixAt(indice,matriz);malla.instanceMatrix.needsUpdate=true;}
+}
+function _leerMatrizInstancia(malla,indice,destino){
+  const mapa=malla.userData&&malla.userData._mapaTroceo;
+  const origen=mapa&&mapa.get(indice);
+  if(origen)origen.trozo.getMatrixAt(origen.i,destino);
+  else malla.getMatrixAt(indice,destino);
+  return destino;
+}
+function _partesArbol(arbol){
+  const primitivo=window.__bosquePrimitivo||[];
+  const mallas=window.__bosqueMallas||{};
+  const partes=[];
+  const meter=(malla,indices)=>{if(malla)for(const indice of indices)partes.push({malla,indice});};
+  meter(mallas.troncos,[arbol.indice]);
+  meter(arbol.esPino?mallas.pinos:mallas.robles,[arbol.indice]);
+  meter(mallas.tarjetasCopa,[arbol.indice*2,arbol.indice*2+1]);
+  meter(primitivo[3],[arbol.indice*2,arbol.indice*2+1]); // ramas bajas
+  meter(primitivo[4],[arbol.indice*2,arbol.indice*2+1]); // raices
+  return partes;
+}
+function ocultarArbol(arbol,oculto){
+  if(arbol.indice===undefined)return;
+  if(oculto){
+    if(!arbol._matricesGuardadas){
+      arbol._matricesGuardadas=_partesArbol(arbol).map(parte=>({...parte,
+        matriz:_leerMatrizInstancia(parte.malla,parte.indice,new THREE.Matrix4()).clone()}));
+    }
+    _m4c.compose(_vc.set(arbol.x,-50,arbol.z),_qc.identity(),_sc.set(0,0,0));
+    for(const parte of arbol._matricesGuardadas)
+      _ponerMatrizInstancia(parte.malla,parte.indice,_m4c);
+  }else if(arbol._matricesGuardadas){
+    for(const parte of arbol._matricesGuardadas)
+      _ponerMatrizInstancia(parte.malla,parte.indice,parte.matriz);
+    arbol._matricesGuardadas=null;
+  }else if(typeof _matrizArbol==='function')_matrizArbol(arbol,0);
+}
+function talarArbolAutoritativo(arbol,quien){
+  // Solo anfitrión/solo: marca, anima la caída y deja 4 troncos físicos.
+  if(!arbol||(arbol.taladoHasta&&performance.now()/1000<arbol.taladoHasta))return false;
+  arbol.taladoHasta=performance.now()/1000+240;
+  const origen=quien&&quien.x!==undefined?quien:jugador;
+  const dx=arbol.x-origen.x,dz=arbol.z-origen.z,largo=Math.hypot(dx,dz)||1;
+  arbolesCayendo.push({arbol,inicio:performance.now()/1000,
+    dirX:dx/largo,dirZ:dz/largo,conTroncos:true});
+  if(modoRed==='anfitrion')difundir({tipo:'arbolTalado',indice:posicionesArboles.indexOf(arbol),
+    dirX:dx/largo,dirZ:dz/largo});
+  return true;
+}
+function aplicarArbolTaladoRemoto(indice,dirX,dirZ){
+  const arbol=posicionesArboles[indice];if(!arbol)return;
+  arbol.taladoHasta=performance.now()/1000+240;
+  arbolesCayendo.push({arbol,inicio:performance.now()/1000,dirX,dirZ,conTroncos:false});
+}
+function crearTroncoSuelo(x,z,rot,idRemoto){
+  if(troncosSuelo.length>=LIMITE_TRONCOS_SUELO){
+    const viejo=troncosSuelo.shift();
+    if(modoRed==='anfitrion')difundir({tipo:'troncoQuitado',id:viejo.id});
+  }
+  const tronco={id:idRemoto||contadorTronco++,x,z,rot:rot||0};
+  if(idRemoto)contadorTronco=Math.max(contadorTronco,idRemoto+1);
+  troncosSuelo.push(tronco);
+  reconstruirInstanciasConstruccion();
+  if(modoRed==='anfitrion'&&!idRemoto)
+    difundir({tipo:'troncoNuevo',tronco:{...tronco}});
+  return tronco;
+}
+function quitarTroncoSuelo(id,difundirQuitado){
+  const i=troncosSuelo.findIndex(t=>t.id===id);
+  if(i<0)return false;
+  troncosSuelo.splice(i,1);
+  reconstruirInstanciasConstruccion();
+  if(difundirQuitado&&modoRed==='anfitrion')difundir({tipo:'troncoQuitado',id});
+  return true;
+}
+function recogerTroncoLocal(tronco){
+  if(cargandoTronco){aviso('Ya llevas un tronco al hombro. Suéltalo con G o colócalo en un plano.');return;}
+  iniciarAccion('recoger',{x:tronco.x,z:tronco.z});
+  if(modoRed==='invitado'){
+    enviarAlAnfitrion({tipo:'recogerTronco',id:tronco.id});
+    aviso('Cargando el tronco…',1.4);return;
+  }
+  if(quitarTroncoSuelo(tronco.id,true)){
+    cargandoTronco=true;aplicarCargandoTronco();
+    aviso('🪵 Tronco al hombro. Llévalo a un plano (K) y colócalo con E / F · G para soltarlo.',4);
+    sonido('recoger');
+  }
+}
+function soltarTroncoLocal(){
+  if(!cargandoTronco)return;
+  const dir=direccionCamara();
+  const x=jugador.x+dir.x*1.5,z=jugador.z+dir.z*1.5,rot=Math.atan2(dir.x,dir.z);
+  cargandoTronco=false;aplicarCargandoTronco();
+  if(modoRed==='invitado')enviarAlAnfitrion({tipo:'soltarTronco',x,z,rot});
+  else crearTroncoSuelo(x,z,rot);
+  aviso('Tronco en el suelo.',1.8);sonido('golpe');
+}
+
+// --- Planos / fantasma ---
+function rellenarMenuConstruccion(){
+  const cont=$('listaPlanos');if(!cont)return;
+  cont.innerHTML=Object.entries(PLANOS).map(([clave,def])=>
+    `<button data-plano="${clave}"><b>${def.icono} ${def.nombre}</b>
+     <span>${def.coste} troncos · ${def.desc}</span></button>`).join('')
+    +`<p class="cerrar">Tala un árbol (E / F), carga un tronco y colócalo en el plano.
+      Piezas: ${piezasConstruccion.length}/${LIMITE_PIEZAS} · Troncos en el suelo: ${troncosSuelo.length}</p>`;
+}
+document.addEventListener('click',e=>{
+  const btn=e.target.closest&&e.target.closest('[data-plano]');
+  if(btn&&panelAbierto==='menuConstruccion'){
+    const tipo=btn.dataset.plano;
+    cerrarPanel();
+    iniciarFantasma(tipo);
+  }
+  if(e.target.id==='btnCerrarConstruccion')cerrarPanel();
+});
+function iniciarFantasma(tipo){
+  if(!PLANOS[tipo])return;
+  if(piezasConstruccion.length>=LIMITE_PIEZAS){
+    aviso(`Límite de construcción alcanzado (${LIMITE_PIEZAS} piezas). Desmonta o deja que los infectados hagan hueco.`,4.5);return;
+  }
+  fantasma={tipo,x:jugador.x,y:jugador.y,z:jugador.z,rot:0,valido:false};
+  aviso(`${PLANOS[tipo].icono} ${PLANOS[tipo].nombre}: ${PLANOS[tipo].coste} troncos. Clic para colocar el plano · rueda u O para girar · Esc cancela.`,5);
+  actualizarFantasma(0);
+}
+function cancelarFantasma(){
+  fantasma=null;
+  for(const m of Object.values(_instFantasma))m.count=0;
+}
+function validezPlano(tipo,x,z,rot){
+  const def=PLANOS[tipo];if(!def)return false;
+  if(piezasConstruccion.length>=LIMITE_PIEZAS)return false;
+  const centroY=alturaTerreno(x,z);
+  if(tipo==='puente'?centroY<-2.4:centroY<0.15)return false;
+  if(dentroDeCueva(x,z)||dentroDeTransitable(x,z))return false;
+  const cos=Math.cos(rot),sen=Math.sin(rot);
+  for(const [lx,lz] of [[0,0],[def.radio*.75,0],[-def.radio*.75,0],[0,def.radio*.75],[0,-def.radio*.75]]){
+    const wx=x+lx*cos+lz*sen,wz=z-lx*sen+lz*cos;
+    if(Math.abs(alturaTerreno(wx,wz)-centroY)>2.6)return false;
+    if(dentroDeCueva(wx,wz)||dentroDeTransitable(wx,wz))return false;
+  }
+  for(const pieza of piezasConstruccion){
+    const d=Math.hypot(pieza.x-x,pieza.z-z);
+    if(d<(def.radio+PLANOS[pieza.tipo].radio)*0.62)return false;
+  }
+  // No atravesar edificios/coches/árboles: colisionadores en la huella
+  for(const c of colisionadores){
+    if(c.activo===false||c.piezaId)continue;
+    if(Math.hypot(c.x-x,c.z-z)<Math.min(def.radio,.9)+c.r*.45)return false;
+  }
+  if(Math.hypot(jugador.x-x,jugador.z-z)<1.1&&tipo!=='suelo'&&tipo!=='hoguera')return false;
+  return true;
+}
+function actualizarFantasma(dt){
+  if(!fantasma)return;
+  const dir=direccionCamara();
+  const dist=PLANOS[fantasma.tipo].radio+3.4;
+  fantasma.x=Math.round((jugador.x+dir.x*dist)*2)/2;
+  fantasma.z=Math.round((jugador.z+dir.z*dist)*2)/2;
+  fantasma.y=alturaTerreno(fantasma.x,fantasma.z);
+  fantasma.valido=validezPlano(fantasma.tipo,fantasma.x,fantasma.z,fantasma.rot);
+  const conteos={tronco:0,tabla:0,cono:0};
+  const piezaTmp={...fantasma,puertaAbierta:false};
+  for(const seg of PLANOS[fantasma.tipo].segmentos()){
+    _matrizSegmento(piezaTmp,seg,_m4c);
+    _instFantasma[seg.forma].setMatrixAt(conteos[seg.forma]++,_m4c);
+  }
+  for(const [forma,malla] of Object.entries(_instFantasma)){
+    malla.material=fantasma.valido?_matFantasmaOk:_matFantasmaMal;
+    malla.count=conteos[forma];malla.instanceMatrix.needsUpdate=true;
+  }
+}
+function colocarFantasma(){
+  if(!fantasma)return;
+  if(!fantasma.valido){
+    aviso('Ahí no cabe: busca suelo llano, sin edificios, cuevas ni agua profunda.',3.4);
+    sonido('golpe');return;
+  }
+  const datos={tipo:fantasma.tipo,x:fantasma.x,z:fantasma.z,rot:fantasma.rot};
+  cancelarFantasma();
+  if(modoRed==='invitado'){
+    enviarAlAnfitrion({tipo:'colocarPlano',planoTipo:datos.tipo,x:datos.x,z:datos.z,rot:datos.rot});
+    aviso('Plano enviado al anfitrión…',2);
+  }else{
+    const pieza=crearPiezaConstruccion(datos.tipo,datos.x,datos.z,datos.rot);
+    if(pieza)aviso(`${PLANOS[pieza.tipo].icono} Plano colocado: trae ${PLANOS[pieza.tipo].coste} troncos y colócalos con E / F.`,4.5);
+  }
+}
+
+// --- Piezas construidas ---
+function crearPiezaConstruccion(tipo,x,z,rot,datosRemotos){
+  const def=PLANOS[tipo];if(!def)return null;
+  if(!datosRemotos&&piezasConstruccion.length>=LIMITE_PIEZAS)return null;
+  if(datosRemotos&&piezasConstruccion.some(p=>p.id===datosRemotos.id))return null;
+  const pieza={id:datosRemotos?.id||contadorPieza++,tipo,x,z,rot:rot||0,
+    y:alturaTerreno(x,z),hechos:datosRemotos?.hechos||0,
+    vida:datosRemotos?.vida??def.vida,completa:false,
+    puertaAbierta:!!datosRemotos?.puertaAbierta,colisionadores:[],llama:null,
+    ultimoPincho:0};
+  if(datosRemotos)contadorPieza=Math.max(contadorPieza,pieza.id+1);
+  pieza.completa=pieza.hechos>=def.coste;
+  const cos=Math.cos(pieza.rot),sen=Math.sin(pieza.rot);
+  for(const [lx,lz,r] of def.colisionadores){
+    const c={x:x+lx*cos+lz*sen,z:z-lx*sen+lz*cos,r,activo:false,piezaId:pieza.id};
+    pieza.colisionadores.push(c);colisionadores.push(c);
+  }
+  if(tipo==='hoguera'){
+    const llama=new THREE.Mesh(new THREE.ConeGeometry(.55,1.5,10),
+      new THREE.MeshBasicMaterial({color:0xff8a2a,transparent:true,opacity:.88}));
+    llama.position.set(x,pieza.y+1.05,z);llama.visible=pieza.completa;
+    escena.add(llama);pieza.llama=llama;
+  }
+  piezasConstruccion.push(pieza);
+  actualizarColisionadoresPieza(pieza);
+  reconstruirInstanciasConstruccion();
+  if(modoRed==='anfitrion'&&!datosRemotos)
+    difundir({tipo:'piezaNueva',pieza:serializarPieza(pieza)});
+  return pieza;
+}
+function serializarPieza(pieza){
+  return {id:pieza.id,tipo:pieza.tipo,x:pieza.x,z:pieza.z,rot:pieza.rot,
+    hechos:pieza.hechos,vida:Math.round(pieza.vida),puertaAbierta:pieza.puertaAbierta};
+}
+function actualizarColisionadoresPieza(pieza){
+  pieza.colisionadores.forEach((c,i)=>{
+    c.activo=pieza.completa&&!(pieza.tipo==='puerta'&&pieza.puertaAbierta&&i===2);
+  });
+  _rejillaColN=-1; // la rejilla se reconstruye en el siguiente movimiento
+}
+function difundirPieza(pieza){
+  if(modoRed==='anfitrion')difundir({tipo:'piezaActualizada',pieza:serializarPieza(pieza)});
+}
+function ponerTroncoEnPieza(pieza,quien){
+  // Autoritativo (solo/anfitrión). quien: 'local' o id de invitado.
+  if(!pieza||pieza.completa)return false;
+  pieza.hechos=Math.min(PLANOS[pieza.tipo].coste,pieza.hechos+1);
+  pieza.completa=pieza.hechos>=PLANOS[pieza.tipo].coste;
+  actualizarColisionadoresPieza(pieza);
+  reconstruirInstanciasConstruccion();
+  estallar(pieza.x,pieza.y+1.2,pieza.z,0xd8b878,10,2.2);
+  difundirPieza(pieza);
+  if(quien==='local'){
+    if(pieza.completa){
+      aviso(`✅ ${PLANOS[pieza.tipo].nombre} terminada.`,4);sonido('logro');ganarXP(18);
+    }else aviso(`🪵 Tronco colocado: ${pieza.hechos}/${PLANOS[pieza.tipo].coste}`,2.2);
+  }else if(pieza.completa)
+    difundir({tipo:'aviso',texto:`✅ ${PLANOS[pieza.tipo].nombre} terminada entre todos.`});
+  return true;
+}
+function colocarTroncoLocal(pieza){
+  if(!cargandoTronco||!pieza||pieza.completa)return;
+  iniciarAccion('construir',{x:pieza.x,z:pieza.z});
+  cargandoTronco=false;aplicarCargandoTronco();
+  if(modoRed==='invitado'){
+    enviarAlAnfitrion({tipo:'ponerTronco',piezaId:pieza.id});
+    aviso('Colocando el tronco…',1.6);
+  }else ponerTroncoEnPieza(pieza,'local');
+}
+function danarPiezaConstruccion(pieza,dano){
+  if(!pieza||modoRed==='invitado')return;
+  pieza.vida-=dano;
+  estallar(pieza.x,pieza.y+1.3,pieza.z,0xb08954,8,2.4);
+  if(pieza.vida<=0){
+    destruirPiezaConstruccion(pieza,true);
+    aviso(`💥 Los infectados han roto tu ${PLANOS[pieza.tipo].nombre.toLowerCase()}.`,4.5);
+    sonido('golpe');
+  }else{
+    // Se ve el desgaste: a media vida cae el último tronco colocado
+    const fraccion=pieza.vida/PLANOS[pieza.tipo].vida;
+    const hechosVisibles=Math.max(1,Math.ceil(PLANOS[pieza.tipo].coste*fraccion));
+    if(hechosVisibles<pieza.hechos){
+      pieza.hechos=hechosVisibles;pieza.completa=false;
+      actualizarColisionadoresPieza(pieza);
+      reconstruirInstanciasConstruccion();
+    }
+    difundirPieza(pieza);
+  }
+}
+function destruirPiezaConstruccion(pieza,dejarTroncos){
+  const i=piezasConstruccion.indexOf(pieza);if(i<0)return;
+  piezasConstruccion.splice(i,1);
+  for(const c of pieza.colisionadores){
+    const j=colisionadores.indexOf(c);if(j>=0)colisionadores.splice(j,1);
+  }
+  if(pieza.llama)escena.remove(pieza.llama);
+  _rejillaColN=-1;
+  reconstruirInstanciasConstruccion();
+  if(modoRed==='anfitrion')difundir({tipo:'piezaDestruida',id:pieza.id});
+  if(dejarTroncos&&modoRed!=='invitado'){
+    crearTroncoSuelo(pieza.x+1.2,pieza.z+.6,pieza.rot+.4);
+    crearTroncoSuelo(pieza.x-1.1,pieza.z-.7,pieza.rot-.3);
+  }
+}
+function aplicarPiezaRemota(datos){
+  let pieza=piezasConstruccion.find(p=>p.id===datos.id);
+  if(!pieza)pieza=crearPiezaConstruccion(datos.tipo,datos.x,datos.z,datos.rot,datos);
+  if(!pieza)return;
+  pieza.hechos=datos.hechos;pieza.vida=datos.vida;
+  pieza.puertaAbierta=!!datos.puertaAbierta;
+  pieza.completa=pieza.hechos>=PLANOS[pieza.tipo].coste;
+  actualizarColisionadoresPieza(pieza);
+  reconstruirInstanciasConstruccion();
+}
+function alturaConstruccion(x,z,yRef){
+  if(!piezasConstruccion.length)return -Infinity;
+  const referencia=(yRef===undefined||yRef===null)
+    ?(typeof jugador!=='undefined'?jugador.y:0):yRef;
+  let mejor=-Infinity;
+  for(const pieza of piezasConstruccion){
+    const def=PLANOS[pieza.tipo];
+    if(!pieza.completa||!def.soporte)continue;
+    if(Math.hypot(pieza.x-x,pieza.z-z)>def.radio+2.4)continue;
+    const dx=x-pieza.x,dz=z-pieza.z,cos=Math.cos(pieza.rot),sen=Math.sin(pieza.rot);
+    const lx=dx*cos-dz*sen,lz=dx*sen+dz*cos;
+    const local=def.soporte(lx,lz);
+    if(local===null||local===undefined)continue;
+    const top=pieza.y+local;
+    if(top<=referencia+1.3&&top>mejor)mejor=top;
+  }
+  return mejor;
+}
+function interaccionConstruccion(){
+  // Prioridad alta: colocar tronco > puerta/hoguera > recoger tronco > plano sin tronco
+  let mejor=null,mejorDist=5.8;
+  for(const pieza of piezasConstruccion){
+    const d=Math.hypot(jugador.x-pieza.x,jugador.z-pieza.z);
+    const alcance=PLANOS[pieza.tipo].radio+3.6;
+    if(d>alcance)continue;
+    if(!pieza.completa&&cargandoTronco&&d<mejorDist){
+      mejor={tipo:'ponerTronco',pieza,
+        texto:`Colocar tronco en ${PLANOS[pieza.tipo].nombre.toLowerCase()} (${pieza.hechos}/${PLANOS[pieza.tipo].coste})`};
+      mejorDist=d;
+    }else if(pieza.completa&&pieza.tipo==='puerta'&&d<3.6&&d<mejorDist){
+      mejor={tipo:'puertaConstruccion',pieza,
+        texto:pieza.puertaAbierta?'Cerrar la puerta de troncos':'Abrir la puerta de troncos'};
+      mejorDist=d;
+    }else if(pieza.completa&&pieza.tipo==='hoguera'&&d<3.8&&d<mejorDist){
+      mejor={tipo:'hogueraConstruccion',pieza,texto:'Cocinar en la hoguera grande 🍳'};
+      mejorDist=d;
+    }
+  }
+  if(mejor)return mejor;
+  if(!cargandoTronco){
+    let troncoCerca=null,distTronco=3.8;
+    for(const tronco of troncosSuelo){
+      const d=Math.hypot(jugador.x-tronco.x,jugador.z-tronco.z);
+      if(d<distTronco){distTronco=d;troncoCerca=tronco;}
+    }
+    if(troncoCerca)return {tipo:'tronco',tronco:troncoCerca,
+      texto:'Cargar tronco al hombro 🪵'};
+  }
+  for(const pieza of piezasConstruccion){
+    if(pieza.completa)continue;
+    const d=Math.hypot(jugador.x-pieza.x,jugador.z-pieza.z);
+    if(d<PLANOS[pieza.tipo].radio+3.2)
+      return {tipo:'planoSinTronco',pieza,
+        texto:`${PLANOS[pieza.tipo].nombre}: ${pieza.hechos}/${PLANOS[pieza.tipo].coste} troncos (trae uno al hombro)`};
+  }
+  return null;
+}
+function ejecutarInteraccionConstruccion(accion){
+  if(accion.tipo==='tronco')recogerTroncoLocal(accion.tronco);
+  else if(accion.tipo==='ponerTronco')colocarTroncoLocal(accion.pieza);
+  else if(accion.tipo==='planoSinTronco')
+    aviso(`Faltan ${PLANOS[accion.pieza.tipo].coste-accion.pieza.hechos} troncos. Tala un árbol, carga uno (E / F) y vuelve.`,3.6);
+  else if(accion.tipo==='puertaConstruccion'){
+    iniciarAccion('puerta',{x:accion.pieza.x,z:accion.pieza.z});
+    if(modoRed==='invitado')enviarAlAnfitrion({tipo:'puertaConstruccion',id:accion.pieza.id});
+    else{
+      accion.pieza.puertaAbierta=!accion.pieza.puertaAbierta;
+      actualizarColisionadoresPieza(accion.pieza);
+      reconstruirInstanciasConstruccion();difundirPieza(accion.pieza);
+      sonido('recoger');
+    }
+  }else if(accion.tipo==='hogueraConstruccion'){
+    // Reutiliza la cocina de fogones con una entrada temporal
+    ejecutarInteraccionMundo('cocina',
+      {x:accion.pieza.x,z:accion.pieza.z,ultimoUso:accion.pieza.ultimoCocina||0},'local');
+    accion.pieza.ultimoCocina=performance.now()/1000;
+  }
+}
+// Mensajes cooperativos de construcción (anfitrión valida todo)
+function procesarMensajeConstruccionInvitado(id,remoto,m){
+  const cerca=(x,z,dist)=>Math.hypot(x-remoto.x,z-remoto.z)<dist;
+  if(m.tipo==='talarArbol'){
+    const arbol=posicionesArboles[m.indice];
+    if(arbol&&cerca(arbol.x,arbol.z,8)&&talarArbolAutoritativo(arbol,remoto)){
+      enviarAInvitado(id,{tipo:'aviso',texto:'🌲 Árbol talado: recoge los troncos del suelo.'});
+    }
+    return true;
+  }
+  if(m.tipo==='recogerTronco'){
+    const tronco=troncosSuelo.find(t=>t.id===m.id);
+    if(tronco&&!remoto.cargandoTronco&&cerca(tronco.x,tronco.z,8)){
+      quitarTroncoSuelo(tronco.id,true);
+      remoto.cargandoTronco=true;troncoRemoto(remoto);
+      enviarAInvitado(id,{tipo:'troncoCargado',valor:true});
+    }
+    return true;
+  }
+  if(m.tipo==='soltarTronco'){
+    if(remoto.cargandoTronco&&cerca(m.x,m.z,7)){
+      remoto.cargandoTronco=false;troncoRemoto(remoto);
+      crearTroncoSuelo(m.x,m.z,m.rot||0);
+    }
+    return true;
+  }
+  if(m.tipo==='colocarPlano'){
+    if(PLANOS[m.planoTipo]&&cerca(m.x,m.z,14)&&validezPlano(m.planoTipo,m.x,m.z,m.rot||0)){
+      const pieza=crearPiezaConstruccion(m.planoTipo,m.x,m.z,m.rot||0);
+      if(pieza)enviarAInvitado(id,{tipo:'aviso',
+        texto:`${PLANOS[pieza.tipo].icono} Plano colocado: trae ${PLANOS[pieza.tipo].coste} troncos.`});
+    }else enviarAInvitado(id,{tipo:'aviso',texto:'Ahí no se puede colocar ese plano.'});
+    return true;
+  }
+  if(m.tipo==='ponerTronco'){
+    const pieza=piezasConstruccion.find(p=>p.id===m.piezaId);
+    if(pieza&&remoto.cargandoTronco&&cerca(pieza.x,pieza.z,PLANOS[pieza.tipo].radio+5)){
+      remoto.cargandoTronco=false;troncoRemoto(remoto);
+      ponerTroncoEnPieza(pieza,id);
+      enviarAInvitado(id,{tipo:'troncoCargado',valor:false});
+    }
+    return true;
+  }
+  if(m.tipo==='puertaConstruccion'){
+    const pieza=piezasConstruccion.find(p=>p.id===m.id);
+    if(pieza&&pieza.completa&&pieza.tipo==='puerta'&&cerca(pieza.x,pieza.z,7)){
+      pieza.puertaAbierta=!pieza.puertaAbierta;
+      actualizarColisionadoresPieza(pieza);
+      reconstruirInstanciasConstruccion();difundirPieza(pieza);
+    }
+    return true;
+  }
+  return false;
+}
+function procesarMensajeConstruccionAnfitrion(m){
+  if(m.tipo==='arbolTalado'){aplicarArbolTaladoRemoto(m.indice,m.dirX,m.dirZ);return true;}
+  if(m.tipo==='troncoNuevo'){
+    if(!troncosSuelo.some(t=>t.id===m.tronco.id))
+      crearTroncoSuelo(m.tronco.x,m.tronco.z,m.tronco.rot,m.tronco.id);
+    return true;
+  }
+  if(m.tipo==='troncoQuitado'){quitarTroncoSuelo(m.id,false);return true;}
+  if(m.tipo==='troncoCargado'){
+    cargandoTronco=!!m.valor;aplicarCargandoTronco();
+    if(cargandoTronco)aviso('🪵 Tronco al hombro. G para soltarlo · E / F junto a un plano para colocarlo.',3.6);
+    return true;
+  }
+  if(m.tipo==='piezaNueva'||m.tipo==='piezaActualizada'){aplicarPiezaRemota(m.pieza);return true;}
+  if(m.tipo==='piezaDestruida'){
+    const pieza=piezasConstruccion.find(p=>p.id===m.id);
+    if(pieza)destruirPiezaConstruccion(pieza,false);
+    return true;
+  }
+  return false;
+}
+function estadoConstruccionRed(){
+  return {piezas:piezasConstruccion.map(serializarPieza),
+    troncos:troncosSuelo.map(t=>({...t}))};
+}
+function aplicarEstadoConstruccionRed(estado){
+  if(!estado)return;
+  for(const datos of estado.piezas||[])aplicarPiezaRemota(datos);
+  for(const t of estado.troncos||[])
+    if(!troncosSuelo.some(x=>x.id===t.id))crearTroncoSuelo(t.x,t.z,t.rot,t.id);
+}
+function actualizarConstruccion(dt,tiempo){
+  // Caída de árboles: giran sobre la base y dejan troncos al tocar suelo
+  const ahora=performance.now()/1000;
+  for(let i=arbolesCayendo.length-1;i>=0;i--){
+    const caida=arbolesCayendo[i],arbol=caida.arbol;
+    const f=Math.min((ahora-caida.inicio)/1.25,1);
+    if(f<1){
+      if(!caida.partes){
+        caida.partes=_partesArbol(arbol).map(parte=>({...parte,
+          matriz:_leerMatrizInstancia(parte.malla,parte.indice,new THREE.Matrix4()).clone()}));
+      }
+      const ang=f*f*1.45;
+      const eje=new THREE.Vector3(caida.dirZ,0,-caida.dirX);
+      const baseY=arbol.h||alturaTerreno(arbol.x,arbol.z);
+      const giro=new THREE.Matrix4().makeTranslation(arbol.x,baseY,arbol.z)
+        .multiply(new THREE.Matrix4().makeRotationAxis(eje,ang))
+        .multiply(new THREE.Matrix4().makeTranslation(-arbol.x,-baseY,-arbol.z));
+      for(const parte of caida.partes){
+        _m4c.copy(giro).multiply(parte.matriz);
+        _ponerMatrizInstancia(parte.malla,parte.indice,_m4c);
+      }
+    }
+    if(f>=1){
+      ocultarArbol(arbol,true);
+      estallar(arbol.x+caida.dirX*3,alturaTerreno(arbol.x,arbol.z)+.6,
+        arbol.z+caida.dirZ*3,0x6f9a4a,18,3);
+      sonido('golpe');
+      if(caida.conTroncos&&modoRed!=='invitado'){
+        const rot=Math.atan2(caida.dirX,caida.dirZ)+Math.PI/2;
+        for(let k=0;k<4;k++)
+          crearTroncoSuelo(arbol.x+caida.dirX*(1.5+k*1.55)+(k-1.5)*.8,
+            arbol.z+caida.dirZ*(1.5+k*1.55)-(k-1.5)*.5,rot+(k-1.5)*.22);
+      }
+      arbolesCayendo.splice(i,1);
+    }
+  }
+  // Rebrote: el árbol vuelve cuando pasa su tiempo de tala
+  for(const arbol of posicionesArboles){
+    if(arbol.taladoHasta&&ahora>=arbol.taladoHasta){
+      arbol.taladoHasta=0;ocultarArbol(arbol,false);
+    }
+  }
+  if(fantasma&&jugando&&!panelAbierto)actualizarFantasma(dt);
+  // Llamas de hogueras + brasas cercanas
+  for(const pieza of piezasConstruccion){
+    if(!pieza.llama||!pieza.completa)continue;
+    const d=Math.hypot(pieza.x-jugador.x,pieza.z-jugador.z);
+    pieza.llama.visible=d<150;
+    if(d<150){
+      pieza.llama.scale.set(1+Math.sin(tiempo*11+pieza.id)*.16,
+        1+Math.sin(tiempo*13.7+pieza.id)*.24,1+Math.cos(tiempo*10)*.16);
+      if(d<42&&Math.random()<dt*5)
+        estallar(pieza.x,pieza.y+1.15,pieza.z,0xffa040,2,.8,2.6);
+    }
+  }
+  // Culling: reconstruir instancias solo si te has movido bastante
+  if(Math.hypot(jugador.x-_cullingConstruccionX,jugador.z-_cullingConstruccionZ)>42)
+    reconstruirInstanciasConstruccion();
+}
+window.__construccionLista=true;
+reconstruirInstanciasConstruccion();
 
 // ============================================================
 //  MEJORAS: ambiente vivo, game feel, mapa, crafteo extra,
@@ -6534,7 +7490,9 @@ function guardarPartida(){
       botinesRecogidos:botines.filter(b=>b.recogido).map(b=>b.id),
       interactuablesUsados:interactuables.filter(e=>e.usado).map(e=>e.id),
       cochesRegistrados:cochesColocados.map((c,i)=>c.registrado?i:-1).filter(i=>i>=0),
-      perroId:perroCompanero.animal?perroCompanero.animal.id:null
+      perroId:perroCompanero.animal?perroCompanero.animal.id:null,
+      construccion:window.__construccionLista?estadoConstruccionRed():null,
+      cargandoTronco:window.__construccionLista?cargandoTronco:false
     }));
   }catch(e){}
 }
@@ -6586,6 +7544,10 @@ function cargarPartida(){
     if(datos.mejorasArma)Object.assign(mejorasArma,datos.mejorasArma);
     if(datos.perroId!==null&&datos.perroId!==undefined)
       aplicarPerroCompanero(datos.perroId,'local');
+    if(window.__construccionLista){
+      aplicarEstadoConstruccionRed(datos.construccion);
+      cargandoTronco=!!datos.cargandoTronco;aplicarCargandoTronco();
+    }
     cambiarArma(armasPoseidas.has(jugador.arma)?jugador.arma:'pistola');
     return true;
   }catch(e){return false;}
@@ -6960,18 +7922,22 @@ function procesarMensajeInvitado(id,m){
         rotas:interactuables.filter(e=>(e.tipo==='caja'||e.tipo==='barril')&&e.usado).map(e=>e.id),
         hoguerasApagadas:interactuables.filter(e=>e.tipo==='hoguera'&&!e.encendida).map(e=>e.id),
         cochesRegistrados:cochesColocados.map((c,i)=>c.registrado?i:-1).filter(i=>i>=0),
-        cajasMovibles:cajasMovibles.map(c=>({id:c.id,x:c.x,z:c.z,rotY:c.rotY}))
+        cajasMovibles:cajasMovibles.map(c=>({id:c.id,x:c.x,z:c.z,rotY:c.rotY})),
+        construccion:estadoConstruccionRed()
       }});
     enviarAInvitado(id,construirInstantanea()); // zombis ya, sin esperar al ciclo
     return;
   }
   const remoto=asegurarRemoto(id,m.nombre,m.aspecto);
+  if(window.__construccionLista&&procesarMensajeConstruccionInvitado(id,remoto,m))return;
   if(m.tipo==='estado'){
     remoto.tx=m.x;remoto.tz=m.z;remoto.trot=m.rot;
     remoto.velocidad=m.velocidad;remoto.arma=m.arma;
     if(m.vida!==undefined)remoto.vida=m.vida;
     if(m.caido!==undefined)remoto.caido=m.caido;
     remoto.accion=m.accion||null;
+    // cargandoTronco lo manda el anfitrión (recoger/soltar/poner validados),
+    // no el estado del invitado: evitaría pisar la confirmación en curso.
     if(remoto.x===SPAWN.x&&remoto.z===SPAWN.z){remoto.x=m.x;remoto.z=m.z;}
   }else if(m.tipo==='disparo'||m.tipo==='golpe'){
     // Ruido e impacto calculados por el anfitrión, con el arma del invitado
@@ -7081,6 +8047,7 @@ function procesarMensajeInvitado(id,m){
 // --- Invitado: mensajes del anfitrión ---
 function procesarMensajeAnfitrion(m){
   if(!m||!m.tipo)return;
+  if(window.__construccionLista&&procesarMensajeConstruccionAnfitrion(m))return;
   if(m.tipo==='bienvenida'){
     horaDecimal=m.horaDecimal;dia=m.dia;hijoRescatado=m.hijoRescatado;lloviendo=m.lloviendo;
     if(m.misiones)Object.assign(misiones,m.misiones);
@@ -7089,6 +8056,7 @@ function procesarMensajeAnfitrion(m){
       const botin=botines.find(b=>b.id===idBotin);
       if(botin&&!botin.recogido){botin.recogido=true;escena.remove(botin.grupo);}
     }
+    if(m.mundo&&m.mundo.construccion)aplicarEstadoConstruccionRed(m.mundo.construccion);
     if(m.mundo){
       for(const idPuerta of m.mundo.puertasAbiertas||[])
         aplicarEstadoMundo({accion:'puerta',id:idPuerta,abierta:true});
@@ -7157,6 +8125,7 @@ function procesarMensajeAnfitrion(m){
       if(j.vida!==undefined)remoto.vida=j.vida;
       if(j.caido!==undefined)remoto.caido=j.caido;
       remoto.accion=j.accion||null;
+      if(j.cargandoTronco!==undefined){remoto.cargandoTronco=!!j.cargandoTronco;troncoRemoto(remoto);}
     }
     for(const id of [...jugadoresRemotos.keys()])
       if(!idsJugadores.has(id))quitarRemoto(id);
@@ -7260,12 +8229,12 @@ function construirInstantanea(){
     x:jugador.x,z:jugador.z,rot:grupoJugador.rotation.y,
     velocidad:jugador.velocidad,arma:jugador.arma,
     vida:Math.round(jugador.vida),caido:jugador.caido,aspecto,
-    accion:faseAccionLocal()}];
+    accion:faseAccionLocal(),cargandoTronco:window.__construccionLista?cargandoTronco:false}];
   for(const remoto of jugadoresRemotos.values())
     jugadores.push({id:remoto.id,nombre:remoto.nombre,x:remoto.x,z:remoto.z,
       rot:remoto.grupo.rotation.y,velocidad:remoto.velocidad,arma:remoto.arma,
       vida:Math.round(remoto.vida??100),caido:!!remoto.caido,aspecto:remoto.aspecto,
-      accion:remoto.accion||null});
+      accion:remoto.accion||null,cargandoTronco:!!remoto.cargandoTronco});
   return {tipo:'instantanea',completa:true,horaDecimal,dia,hijoRescatado,
     misiones:{...misiones},
     // y = suelo real (cueva/interior): sin ella el invitado los ponia sobre
@@ -7295,7 +8264,7 @@ function actualizarRed(dt,tiempo){
     let dif=remoto.trot-remoto.grupo.rotation.y;
     while(dif>Math.PI)dif-=Math.PI*2;while(dif<-Math.PI)dif+=Math.PI*2;
     remoto.grupo.rotation.y+=dif*k;
-    remoto.grupo.position.set(remoto.x,alturaTerreno(remoto.x,remoto.z)+(remoto.caido?0.25:0),remoto.z);
+    remoto.grupo.position.set(remoto.x,alturaSuelo(remoto.x,remoto.z,remoto.grupo.position.y)+(remoto.caido?0.25:0),remoto.z);
     remoto.grupo.rotation.x=remoto.caido?-Math.PI/2.15:0;
     if(remoto.glb){
       const v=remoto.velocidad||0;
@@ -7309,6 +8278,8 @@ function actualizarRed(dt,tiempo){
         animarAccion(remoto.visual,remoto.accion.tipo,
           Math.min(remoto.accion.fase||0,1),tiempo);
       }else mostrarHerramienta(remoto.visual,null);
+      if(window.__construccionLista&&remoto.cargandoTronco&&!remoto.accion)
+        poseCargandoTronco(remoto.visual);
     }
   }
   if(modoRed==='solo'||!jugando)return;
@@ -7317,7 +8288,8 @@ function actualizarRed(dt,tiempo){
     const estado={tipo:'estado',nombre:miNombre,x:jugador.x,z:jugador.z,
       rot:grupoJugador.rotation.y,velocidad:jugador.velocidad,arma:jugador.arma,
       vida:Math.round(jugador.vida),caido:jugador.caido,aspecto,
-      accion:faseAccionLocal()};
+      accion:faseAccionLocal(),
+      cargandoTronco:window.__construccionLista?cargandoTronco:false};
     if(modoRed==='invitado')enviarAlAnfitrion(estado);
   }
   if(modoRed==='anfitrion'&&tiempo-ultimaInstantanea>0.2){
@@ -11073,7 +12045,9 @@ function _trocearInstanciada(malla){
     trozo.receiveShadow=malla.receiveShadow;
     trozo.frustumCulled=true;
     let cx=0,cz=0;
+    if(!malla.userData._mapaTroceo)malla.userData._mapaTroceo=new Map();
     indices.forEach((indiceOriginal,i)=>{
+      malla.userData._mapaTroceo.set(indiceOriginal,{trozo,i});
       malla.getMatrixAt(indiceOriginal,m4);
       trozo.setMatrixAt(i,m4);
       m4.decompose(pos,cua,esc);cx+=pos.x;cz+=pos.z;
@@ -11347,7 +12321,7 @@ function _iniciarPostproceso(){
         vec2 uv=vUv;vec2 centro=uv-.5;float r2=dot(centro,centro);
         vec2 texel=1.0/resolucion;
         // Aberracion cromatica suave solo hacia los bordes
-        vec2 desp=centro*r2*.007*intensidad;
+        vec2 desp=centro*r2*.0095*intensidad;
         vec3 col;
         col.r=texture2D(tColor,uv+desp).r;
         col.g=texture2D(tColor,uv).g;
@@ -11355,42 +12329,42 @@ function _iniciarPostproceso(){
         // Bloom selectivo barato: 4 muestras diagonales de zonas brillantes
         vec3 bloom=vec3(0.0);
         for(int i=0;i<4;i++){
-          vec2 o=vec2(i==0||i==3?1.0:-1.0,i<2?1.0:-1.0)*texel*7.0;
-          vec3 m=texture2D(tColor,uv+o).rgb;
-          bloom+=max(m-vec3(.62),vec3(0.0));
+          vec2 o=vec2(i==0||i==3?1.0:-1.0,i<2?1.0:-1.0);
+          bloom+=max(texture2D(tColor,uv+o*texel*6.0).rgb-vec3(.55),vec3(0.0));
+          bloom+=max(texture2D(tColor,uv+o*texel*15.0).rgb-vec3(.62),vec3(0.0))*.6;
         }
-        col+=bloom*.045*intensidad;
+        col+=bloom*.052*intensidad;
         // Enfoque suave (contraste local) sin crear halos duros
         vec3 vecinos=(texture2D(tColor,uv+vec2(texel.x,0.)).rgb+
           texture2D(tColor,uv-vec2(texel.x,0.)).rgb+
           texture2D(tColor,uv+vec2(0.,texel.y)).rgb+
           texture2D(tColor,uv-vec2(0.,texel.y)).rgb)*.25;
-        col+=(col-vecinos)*.28*intensidad;
+        col+=(col-vecinos)*.4*intensidad;
         // SSAO falso: oscurece rincones donde el vecino esta mas cerca
         float d0=distancia(uv);
         float oclusion=0.0;
-        oclusion+=clamp((d0-distancia(uv+vec2(texel.x*3.,0.)))*.16,0.,1.);
-        oclusion+=clamp((d0-distancia(uv-vec2(texel.x*3.,0.)))*.16,0.,1.);
-        oclusion+=clamp((d0-distancia(uv+vec2(0.,texel.y*3.)))*.16,0.,1.);
-        oclusion+=clamp((d0-distancia(uv-vec2(0.,texel.y*3.)))*.16,0.,1.);
-        col*=1.0-clamp(oclusion,0.,1.)*.16*intensidad;
+        oclusion+=clamp((d0-distancia(uv+vec2(texel.x*4.,0.)))*.2,0.,1.);
+        oclusion+=clamp((d0-distancia(uv-vec2(texel.x*4.,0.)))*.2,0.,1.);
+        oclusion+=clamp((d0-distancia(uv+vec2(0.,texel.y*4.)))*.2,0.,1.);
+        oclusion+=clamp((d0-distancia(uv-vec2(0.,texel.y*4.)))*.2,0.,1.);
+        col*=1.0-clamp(oclusion,0.,1.)*.23*intensidad;
         // Niebla volumetrica falsa por profundidad (refuerza la de escena)
         float niebla=1.0-exp(-max(d0-24.0,0.0)*densidadNiebla*1.35);
-        col=mix(col,colorNiebla,clamp(niebla,0.,.62)*.34*intensidad);
+        col=mix(col,colorNiebla,clamp(niebla,0.,.66)*.4*intensidad);
         // La escena se renderiza en lineal al destino: codificar a sRGB aqui
         // (sin esto la imagen salia casi negra al componer en pantalla).
         col=pow(clamp(col,0.0,1.0),vec3(.4545));
         // Grado tipo shooter 2012: contraste, sombras teal, luces calidas
         float l=lum(col);
-        col=mix(vec3(l),col,1.0-.035*intensidad);         // desaturacion natural
-        col=(col-.5)*(1.0+.11*intensidad)+.5;             // contraste
-        col+=vec3(-.012,.008,.026)*(1.0-smoothstep(0.,.62,l))*intensidad;
-        col+=vec3(.014,.006,-.01)*smoothstep(.55,1.,l)*intensidad;
+        col=mix(vec3(l),col,1.0+.045*intensidad);          // color con cuerpo, sin neon
+        col=(col-.5)*(1.0+.17*intensidad)+.5;             // contraste cinematografico
+        col+=vec3(-.018,.01,.036)*(1.0-smoothstep(0.,.62,l))*intensidad;
+        col+=vec3(.02,.008,-.014)*smoothstep(.55,1.,l)*intensidad;
         col*=vec3(1.015,1.0,.982);
         // Vineta + grano animado + dither final
-        col*=1.0-r2*.34*intensidad;
+        col*=1.0-r2*.44*intensidad;
         float grano=fract(sin(dot(uv*resolucion+tiempo*60.,vec2(12.9898,78.233)))*43758.5453)-.5;
-        col+=grano*.018*intensidad;
+        col+=grano*.014*intensidad;
         gl_FragColor=vec4(clamp(col,0.,1.),1.0);
       }`});
   postproceso.escenaQuad=new THREE.Scene();
@@ -11428,7 +12402,7 @@ function renderizarEscena(tiempo){
 window.__postproceso=postproceso;
 
 // ---------- Bucle principal ----------
-window.__juego={jugador,zombis,supervivientes,grupoJugador,humanoide,animarHumanoide,escena,camara,crearZombi,
+window.__juego={jugador,zombis,supervivientes,grupoJugador,vistaArma,armaVisual,humanoide,animarHumanoide,escena,camara,crearZombi,
   edificiosColocados,PUEBLOS,SPAWN,interiores,botines,armasPoseidas,cargadores,misiones,ARMAS,
   cambiarArma,atacar,recargar,danarJugador,jugadoresRemotos,asegurarRemoto,progresoMision,
   cuevas,edificiosTransitables,interactuables,puertas,ejecutarInteraccionMundo,
@@ -11453,13 +12427,21 @@ window.__juego={jugador,zombis,supervivientes,grupoJugador,humanoide,animarHuman
   iniciarAccion,cancelarAccion,animarAccion,ACCIONES,vistaArma,sitioLibre,
   get herramientasVM(){return herramientasVM;},
   get accionLocal(){return accionLocal;},arbolesTemblando,
-  actualizarLucesCercanas,actualizarCullingDistancia,perf:_perf,postproceso,actualizarPostproceso,
+  actualizarLucesCercanas,actualizarCullingDistancia,moverConColisiones,perf:_perf,postproceso,actualizarPostproceso,
   actualizarPerroCompanero,aplicarCalidadExploracion,inventario,PUERTO,
   usarBotiquin,comer,beber,craftear,craftearMunicion,guardarPartida,cargarPartida,
   intentarReclutar,aplicarOrdenSuperviviente,abrirMenuSuperviviente,
   limiteSupervivientes,reclutadosActivos,construirInstantanea,procesarMensajeAnfitrion,
   procesarMensajeInvitado,get asentamiento(){return asentamiento;},
   crearAsentamiento,TAM,ISLA,ZONAS_CUEVA,HIJO_POS,posicionesArboles,
+  construccion:{PLANOS,piezasConstruccion,troncosSuelo,
+    get cargandoTronco(){return cargandoTronco;},
+    get fantasma(){return fantasma;},
+    iniciarFantasma,colocarFantasma,cancelarFantasma,crearPiezaConstruccion,
+    crearTroncoSuelo,recogerTroncoLocal,colocarTroncoLocal,soltarTroncoLocal,
+    talarArbolAutoritativo,validezPlano,alturaConstruccion,
+    danarPiezaConstruccion,interaccionConstruccion,ponerTroncoEnPieza,
+    reconstruirInstanciasConstruccion,actualizarFantasma,estadoConstruccionRed},
   puerto:{grupo:puertoGrupo,barcos:barcosPuerto,gaviotas:gaviotasPuerto,
     get haz(){return faroHaz;}},actualizarPuerto};
 const reloj=new THREE.Clock();
@@ -11513,6 +12495,7 @@ function bucle(){
   actualizarPuerto(dt,tiempoTotal,esNoche);
   actualizarZonas(dt,tiempoTotal);
   actualizarAcciones(dt,tiempoTotal);
+  if(window.__construccionLista)actualizarConstruccion(dt,tiempoTotal);
   actualizarRed(dt,tiempoTotal);
   for(const mixer of mezcladores){
     const raiz=mixer.getRoot();
@@ -11768,7 +12751,8 @@ const PASOS_TUTORIAL=[
   '💬 <b>Enter</b> chat del equipo · <b>P</b> marcar un punto · 🏴 Cuidado con los campamentos de saqueadores',
   '🫐 Recolecta <b>bayas y setas</b> con E / F · 🐗 Cuidado: los jabalíes embisten si te acercas',
   '🐕 Acércate <b>agachado</b> a un perro y pulsa <b>E / F</b> para adoptarlo · El <b>minimapa</b> solo revela lo explorado',
-  '⚓ En la costa suroeste está el <b>Puerto de la Sal</b> · 🎣 Pesca y cocina el pescado en un <b>fogón 🍳</b>'];
+  '⚓ En la costa suroeste está el <b>Puerto de la Sal</b> · 🎣 Pesca y cocina el pescado en un <b>fogón 🍳</b>',
+  '🪵 <b>Construye con troncos</b>: tala un árbol con <b>E / F</b>, carga un tronco y pulsa <b>K</b> para elegir plano (muro, cabaña, torre…)'];
 let tutorialPaso=0,tutorialHasta=0;
 function mostrarTutorial(){
   if(tutorialPaso>=PASOS_TUTORIAL.length){$('tutorial').style.display='none';return;}
@@ -11826,6 +12810,18 @@ function avisoTitulo(texto){
 }
 addEventListener('beforeunload',guardarPartida);
 grupoJugador.position.set(jugador.x,jugador.y,jugador.z);
+{ // Ajuste PBR global: metal/cristal reflejan, tela/tierra apenas
+  const vistos=new Set();
+  escena.traverse(o=>{
+    const mats=Array.isArray(o.material)?o.material:(o.material?[o.material]:[]);
+    for(const m of mats){
+      if(!m||!m.isMeshStandardMaterial||vistos.has(m))continue;
+      vistos.add(m);
+      if(m.envMap&&m.envMap!==texEntorno)continue;
+      m.envMapIntensity=(m.metalness||0)>.35?.62:(m.roughness||1)<.45?.45:.16;
+    }
+  });
+}
 Math.random=_randomReal;   // el mundo ya está construido igual para todos
 bucle();
 cargarAssets();
