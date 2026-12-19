@@ -3896,6 +3896,19 @@ function ejecutarInteraccionMundo(accion,entrada,quien='local',extraId){
       concederBotin(tipo,cantidad,quien);
     }
     difundirEstadoMundo(accion,entrada);
+  }else if(accion==='bayas'||accion==='setas'){
+    if(entrada.usado)return;
+    entrada.usado=true;
+    if(entrada.grupoBayas)entrada.grupoBayas.visible=false;
+    estallar(entrada.x,alturaSuelo(entrada.x,entrada.z)+0.7,entrada.z,
+      accion==='bayas'?0xc22e4a:0xb3541e,14,2.2,1.4);
+    sonido('recoger');
+    concederBotin('comida',accion==='bayas'?2:3,quien);
+    if(Math.random()<0.4)concederBotin('semillas',1,quien);
+    if(esLocal)aviso(accion==='bayas'
+      ?'🫐 Bayas recolectadas: dulces y llenan la tripa.'
+      :'🍄 Setas recolectadas del tronco caído.',3);
+    difundirEstadoMundo(accion,entrada);
   }else if(accion==='hoguera'){
     entrada.encendida=!entrada.encendida;
     aplicarHoguera(entrada);sonido('golpe');
@@ -3986,6 +3999,9 @@ function aplicarEstadoMundo(m){
   }else if(m.accion==='caja'||m.accion==='barril'){
     entrada.usado=true;
     if(entrada.grupo)escena.remove(entrada.grupo);
+  }else if(m.accion==='bayas'||m.accion==='setas'){
+    entrada.usado=true;
+    if(entrada.grupoBayas)entrada.grupoBayas.visible=false;
   }else if(m.accion==='hoguera'){
     entrada.encendida=!!m.encendida;aplicarHoguera(entrada);
   }
@@ -5929,12 +5945,15 @@ function danarAnimal(animal,dano){
   if(animal.vida<=0){
     animal.tiempoMuerto=0.001;
     progreso.stats.caza++;desbloquearLogro('cazador');
-    ganarXP(animal.tipo==='ciervo'?24:animal.tipo==='perro'?14:7,'caza');
-    aviso(animal.tipo==='ciervo'?'🦌 Ciervo cazado: carne en el suelo.'
+    const datosFauna=typeof DATOS_FAUNA!=='undefined'?DATOS_FAUNA[animal.tipo]:null;
+    ganarXP(datosFauna?datosFauna.xp:animal.tipo==='ciervo'?24:animal.tipo==='perro'?14:7,'caza');
+    aviso(datosFauna?datosFauna.aviso
+      :animal.tipo==='ciervo'?'🦌 Ciervo cazado: carne en el suelo.'
       :animal.tipo==='perro'?'🐕 Perro abatido. El valle es duro.'
       :'🐦‍⬛ Cuervo abatido.',3.6);
     crearBotinSincronizado(animal.x+0.7,animal.z+0.4,'comida',
-      animal.tipo==='ciervo'?4:animal.tipo==='perro'?2:1);
+      datosFauna?datosFauna.comida:animal.tipo==='ciervo'?4:animal.tipo==='perro'?2:1);
+    if(animal.tipo==='jabali')crearBotinSincronizado(animal.x-0.8,animal.z+0.6,'tela',2);
     if(animal.tipo==='ciervo')
       crearBotinSincronizado(animal.x-0.8,animal.z,'tela',2);
   }
@@ -5965,12 +5984,39 @@ function actualizarAnimales(dt,tiempo){
         const d=distancia2D(animal,zombi);
         if(d<distAmenaza){distAmenaza=d;amenaza=zombi;}
       }
+      const esVolador=animal.tipo==='buho'||animal.tipo==='murcielago';
       const asustado=ahora<animal.asustadoHasta||distAmenaza<(animal.tipo==='cuervo'?9:17);
-      if(asustado&&jugando){
+      if(animal.tipo==='jabali'&&jugando&&distJugador<15&&ahora>animal.proximaEmbestida){
+        // El jabalí no huye: embiste si te acercas demasiado
+        animal.embistiendoHasta=ahora+1.15;
+        animal.proximaEmbestida=ahora+4.5;
+        aviso('🐗 ¡Un jabalí te embiste!',2.6);sonido('zombi');
+      }
+      if(animal.tipo==='jabali'&&jugando&&ahora<animal.embistiendoHasta){
+        rumbo=Math.atan2(jugador.x-animal.x,jugador.z-animal.z);
+        velocidad=9.2;
+        if(distJugador<1.7&&ahora>animal.ultimoGolpe+1.2){
+          animal.ultimoGolpe=ahora;danarJugador(13);
+          aviso('🐗 El jabalí te ha golpeado. ¡Aléjate o acaba con él!',3.2);
+        }
+      }else if(esVolador){
+        // Búhos de noche y murciélagos en cuevas: círculos sobre su centro
+        const activo=animal.tipo==='murcielago'||horaDecimal>19||horaDecimal<6.5;
+        animal.volando=Math.min(1,Math.max(0,animal.volando+(activo?dt*1.6:-dt*1.2)));
+        const giro=tiempo*0.55+animal.fase;
+        const destinoX=animal.centroX+Math.cos(giro)*7.5;
+        const destinoZ=animal.centroZ+Math.sin(giro)*7.5;
+        rumbo=Math.atan2(destinoX-animal.x,destinoZ-animal.z);
+        velocidad=activo?4.6:0;
+        if(animal.tipo==='murcielago'&&jugando&&distJugador<6
+           &&Math.random()<dt*0.7)sonidoFauna('murcielago');
+      }else if(asustado&&jugando){
         const fuente=amenaza||jugador;
         rumbo=Math.atan2(animal.x-fuente.x,animal.z-fuente.z)
           +Math.sin(tiempo*1.7+animal.fase)*0.35;
-        velocidad=animal.tipo==='ciervo'?8.6:animal.tipo==='perro'?7.2:5.4;
+        velocidad=(typeof DATOS_FAUNA!=='undefined'&&DATOS_FAUNA[animal.tipo])
+          ?DATOS_FAUNA[animal.tipo].velocidad
+          :animal.tipo==='ciervo'?8.6:animal.tipo==='perro'?7.2:5.4;
         if(animal.tipo==='cuervo')animal.volando=Math.min(1,animal.volando+dt*2.4);
       }else{
         animal.volando=Math.max(0,animal.volando-dt*1.4);
@@ -5983,18 +6029,27 @@ function actualizarAnimales(dt,tiempo){
           ?(animal.tipo==='cuervo'?0.85:1.35):0;
       }
       animal.rumbo=rumbo;
-      if(velocidad>0)
-        moverConColisiones(animal,Math.sin(rumbo)*velocidad*dt,Math.cos(rumbo)*velocidad*dt);
+      if(velocidad>0){
+        if(animal.tipo==='buho'||animal.tipo==='murcielago'){
+          animal.x+=Math.sin(rumbo)*velocidad*dt;
+          animal.z+=Math.cos(rumbo)*velocidad*dt;
+        }else moverConColisiones(animal,Math.sin(rumbo)*velocidad*dt,Math.cos(rumbo)*velocidad*dt);
+      }
       animal.grupo.rotation.y=rumbo;
     }
     animal.velocidadActual=velocidad;
-    const vuelo=animal.tipo==='cuervo'?animal.volando*7.5:0;
+    const vuelo=animal.tipo==='cuervo'?animal.volando*7.5
+      :(animal.tipo==='buho'||animal.tipo==='murcielago')
+        ?animal.volando*(animal.alturaVuelo||4)+Math.sin(tiempo*2.2+animal.fase)*0.45*animal.volando:0;
     const salto=animal.tipo==='ciervo'&&velocidad>5
       ?Math.abs(Math.sin(tiempo*7.5+animal.fase))*0.34
+      :animal.tipo==='conejo'&&velocidad>0.4
+        ?Math.abs(Math.sin(tiempo*9.5+animal.fase))*0.3
       :animal.tipo==='cuervo'&&velocidad>0&&animal.volando<0.2
         ?Math.abs(Math.sin(tiempo*10+animal.fase))*0.09:0;
-    animal.grupo.position.set(animal.x,
-      alturaTerreno(animal.x,animal.z)+vuelo+salto,animal.z);
+    const baseAnimal=animal.sueloY!==undefined&&animal.tipo==='murcielago'
+      ?animal.sueloY:alturaTerreno(animal.x,animal.z);
+    animal.grupo.position.set(animal.x,baseAnimal+vuelo+salto,animal.z);
     // Patas al trote/galope, cabeza pastando y cola viva
     const ritmo=velocidad>5?11:velocidad>0.4?7.5:0;
     animal.patas.forEach((pata,indice)=>{
@@ -6009,11 +6064,16 @@ function actualizarAnimales(dt,tiempo){
     if(animal.cola&&animal.tipo==='perro')
       animal.cola.rotation.z=Math.sin(tiempo*9+animal.fase)*0.55;
     if(animal.alas)animal.alas.forEach((ala,indice)=>{
+      const ritmoAla=animal.tipo==='murcielago'?26:animal.tipo==='buho'?9:17;
       const aleteo=animal.volando>0.08
-        ?Math.sin(tiempo*17+animal.fase)*(indice?0.85:-0.85)
+        ?Math.sin(tiempo*ritmoAla+animal.fase)*(indice?0.85:-0.85)
         :(indice?0.12:-0.12);
       ala.rotation.z=aleteo;
     });
+    if(animal.cola&&animal.tipo==='zorro')
+      animal.cola.rotation.y=Math.sin(tiempo*3.4+animal.fase)*0.3;
+    if(animal.cabeza&&animal.tipo==='buho')
+      animal.cabeza.rotation.y=Math.sin(tiempo*0.7+animal.fase)*0.85;
   }
 }
 
@@ -6529,6 +6589,1068 @@ function actualizarPings(dt,tiempo){
   }
 }
 
+// ============================================================
+//  DETALLE VIVO: árboles con capas, fauna nueva, arbustos con
+//  bayas, contenedores ardiendo y atrezo postapocalíptico.
+//  Todo en código, instanciado donde se puede y con semilla
+//  fija: anfitrión e invitados ven el mismo valle.
+// ============================================================
+const detalleVivo={fuegos:[],neones:[],cables:[],vapores:[],ropas:[],
+  mariposas:[],peces:[],ranas:[],conteos:{}};
+window.__detalleVivo=detalleVivo;
+const matDetalle=(color,rough=.95,extra={})=>
+  new THREE.MeshStandardMaterial({color,roughness:rough,...extra});
+function instanciarDetalle(geo,mat,matrices,sombras=true){
+  const malla=new THREE.InstancedMesh(geo,mat,Math.max(matrices.length,1));
+  const m4=new THREE.Matrix4();
+  matrices.forEach((m,i)=>{m4.compose(m.p,m.q,m.s);malla.setMatrixAt(i,m4);});
+  malla.count=matrices.length;
+  malla.castShadow=sombras;malla.receiveShadow=true;
+  return registrarVegDensa(malla);
+}
+const _qDetalle=new THREE.Quaternion(),_eDetalle=new THREE.Euler();
+function matrizDetalle(x,y,z,escala=1,rotY=0,rotZ=0,escalaY=null,rotX=0){
+  _eDetalle.set(rotX,rotY,rotZ);_qDetalle.setFromEuler(_eDetalle);
+  return {p:new THREE.Vector3(x,y,z),q:_qDetalle.clone(),
+    s:new THREE.Vector3(escala,escalaY??escala,escala)};
+}
+function sitioLibreDetalle(x,z,margenEdificio=9){
+  if(Math.abs(x)>305||Math.abs(z)>305||Math.abs(z)<8)return false;
+  if(enZonaCueva(x,z))return false;
+  if(edificiosColocados.some(ed=>Math.hypot(x-ed.x,z-ed.z)<margenEdificio))return false;
+  if(Math.hypot(x-SPAWN.x,z-SPAWN.z)<7)return false;
+  return alturaTerreno(x,z)<28;
+}
+
+// ---------- Árboles con más detalle: capas, ramas, raíces, musgo ----------
+{
+  const copasExtra=[],copasAltas=[],copasPino=[],copasAltasPino=[],ramas=[],raices=[],musgos=[],pinas=[];
+  for(const arbol of posicionesArboles){
+    const {x,z,h,escala,esPino,rot}=arbol;
+    if(esPino){
+      // Pino por pisos: dos conos más, cada vez más estrechos y oscuros
+      copasPino.push(matrizDetalle(x,h+7.6*escala,z,escala*0.72,rot));
+      copasAltasPino.push(matrizDetalle(x,h+9.4*escala,z,escala*0.46,rot+0.4));
+      for(let i=0;i<3;i++)
+        pinas.push(matrizDetalle(x+aleatorio(-1.3,1.3)*escala,
+          h+aleatorio(3.4,6.4)*escala,z+aleatorio(-1.3,1.3)*escala,escala*0.8,rot));
+    }else{
+      // Roble con copa en tres lóbulos desparejos, como un árbol de verdad
+      for(let i=0;i<3;i++){
+        const a=rot+i*2.1;
+        copasExtra.push(matrizDetalle(x+Math.cos(a)*1.55*escala,
+          h+(5.1+i*0.55)*escala,z+Math.sin(a)*1.55*escala,
+          escala*aleatorio(0.52,0.72),a));
+      }
+      copasAltas.push(matrizDetalle(x,h+6.6*escala,z,escala*0.62,rot));
+    }
+    // Ramas bajas inclinadas y raíces que agarran el suelo
+    for(let i=0;i<2;i++){
+      const a=rot+i*2.6+aleatorio(-0.4,0.4);
+      ramas.push(matrizDetalle(x+Math.cos(a)*0.75*escala,h+2.9*escala,
+        z+Math.sin(a)*0.75*escala,escala,a,Math.cos(a)*0.85,escala,Math.sin(a)*0.85));
+    }
+    for(let i=0;i<3;i++){
+      const a=rot+i*2.1;
+      raices.push(matrizDetalle(x+Math.cos(a)*0.55*escala,h+0.16*escala,
+        z+Math.sin(a)*0.55*escala,escala,a,Math.cos(a)*1.25,escala,Math.sin(a)*1.25));
+    }
+    if(Math.random()<0.55) // musgo en la cara norte del tronco
+      musgos.push(matrizDetalle(x,h+1.5*escala,z-0.3*escala,escala,rot,0,escala*1.5));
+  }
+  instanciarDetalle(new THREE.ConeGeometry(2.1,6.4,8),
+    matDetalle(0x27603a,1),copasPino);
+  instanciarDetalle(new THREE.ConeGeometry(2.1,6.4,8),
+    matDetalle(0x2f6b3e,1),copasAltasPino);
+  instanciarDetalle(new THREE.IcosahedronGeometry(2.5,1),
+    matDetalle(0x4c7d38,1,{flatShading:true}),copasExtra);
+  instanciarDetalle(new THREE.IcosahedronGeometry(2.3,1),
+    matDetalle(0x5c8a3e,1,{flatShading:true}),copasAltas);
+  instanciarDetalle(new THREE.CylinderGeometry(0.05,0.11,2.3,6),MAT.tronco,ramas);
+  instanciarDetalle(new THREE.ConeGeometry(0.17,1.15,6),MAT.tronco,raices);
+  instanciarDetalle(new THREE.CylinderGeometry(0.4,0.44,1.1,7,1,true),
+    matDetalle(0x4e7038,1,{side:THREE.DoubleSide}),musgos,false);
+  instanciarDetalle(new THREE.ConeGeometry(0.09,0.24,6),
+    matDetalle(0x6e4a26,1),pinas,false);
+  detalleVivo.conteos.copasExtra=copasExtra.length+copasAltas.length+copasPino.length+copasAltasPino.length;
+  detalleVivo.conteos.ramas=ramas.length;
+
+  // Tocones con anillos y troncos caídos con setas
+  const tocones=[],anillos=[],tallosSeta=[],sombrerosSeta=[];
+  for(let i=0;i<110;i++){
+    const x=aleatorio(-295,295),z=aleatorio(-285,285);
+    if(!sitioLibreDetalle(x,z,7))continue;
+    const h=alturaTerreno(x,z),escala=aleatorio(0.7,1.4);
+    tocones.push(matrizDetalle(x,h+0.28*escala,z,escala,aleatorio(0,6)));
+    anillos.push(matrizDetalle(x,h+0.57*escala,z,escala,0,0,1));
+    for(let s=0;s<3;s++){
+      const sx=x+aleatorio(-0.8,0.8),sz=z+aleatorio(-0.8,0.8);
+      tallosSeta.push(matrizDetalle(sx,alturaTerreno(sx,sz)+0.1,sz,aleatorio(0.7,1.3)));
+      sombrerosSeta.push(matrizDetalle(sx,alturaTerreno(sx,sz)+0.22,sz,aleatorio(0.7,1.3)));
+    }
+  }
+  instanciarDetalle(new THREE.CylinderGeometry(0.42,0.55,0.58,9),MAT.tronco,tocones);
+  instanciarDetalle(new THREE.CircleGeometry(0.4,12),
+    matDetalle(0xc9a878,1),anillos.map(m=>matrizDetalle(m.p.x,m.p.y,m.p.z,m.s.x,0,0,1,-Math.PI/2)),false);
+  // Setas repartidas por el bosque (decoración; las comestibles van aparte)
+  for(let i=0;i<420;i++){
+    const arbol=posicionesArboles[entero(0,posicionesArboles.length-1)];
+    if(!arbol)continue;
+    const x=arbol.x+aleatorio(-3.4,3.4),z=arbol.z+aleatorio(-3.4,3.4);
+    if(enZonaCueva(x,z))continue;
+    const h=alturaTerreno(x,z),escala=aleatorio(0.6,1.5);
+    tallosSeta.push(matrizDetalle(x,h+0.09*escala,z,escala));
+    sombrerosSeta.push(matrizDetalle(x,h+0.2*escala,z,escala));
+  }
+  instanciarDetalle(new THREE.CylinderGeometry(0.045,0.06,0.2,6),
+    matDetalle(0xe8dcc2,1),tallosSeta,false);
+  instanciarDetalle(new THREE.ConeGeometry(0.16,0.14,8),
+    matDetalle(0xa63d2e,.85),sombrerosSeta,false);
+  detalleVivo.conteos.tocones=tocones.length;
+  detalleVivo.conteos.setasDecorativas=sombrerosSeta.length;
+
+  // Frutales junto a pueblos y granja: copa redonda y fruta que se ve
+  const troncosFrutal=[],copasFrutal=[],frutas=[];
+  const sitiosFrutal=[];
+  for(const pueblo of PUEBLOS)
+    for(let i=0;i<7;i++){
+      const a=aleatorio(0,Math.PI*2),r=pueblo.radio*aleatorio(0.72,1.12);
+      sitiosFrutal.push([pueblo.x+Math.cos(a)*r,pueblo.z+Math.sin(a)*r]);
+    }
+  for(let i=0;i<8;i++)sitiosFrutal.push([-86+aleatorio(-16,16),-148+aleatorio(-13,13)]);
+  for(const [x,z] of sitiosFrutal){
+    if(!sitioLibreDetalle(x,z,8))continue;
+    const h=alturaTerreno(x,z),escala=aleatorio(0.85,1.25);
+    troncosFrutal.push(matrizDetalle(x,h+1.15*escala,z,escala,aleatorio(0,6)));
+    copasFrutal.push(matrizDetalle(x,h+3.1*escala,z,escala,aleatorio(0,6)));
+    for(let f=0;f<16;f++){
+      const a=aleatorio(0,Math.PI*2),elev=aleatorio(-0.5,0.9),r=1.72*escala;
+      frutas.push(matrizDetalle(x+Math.cos(a)*r*Math.cos(elev),
+        h+3.1*escala+Math.sin(elev)*1.55*escala,
+        z+Math.sin(a)*r*Math.cos(elev),escala));
+    }
+    colisionadores.push({x,z,r:0.5});
+  }
+  instanciarDetalle(new THREE.CylinderGeometry(0.17,0.3,2.3,7),MAT.tronco,troncosFrutal);
+  instanciarDetalle(new THREE.IcosahedronGeometry(1.95,1),
+    matDetalle(0x4e7d34,1,{flatShading:true}),copasFrutal);
+  instanciarDetalle(new THREE.SphereGeometry(0.11,8,7),
+    matDetalle(0xd84a2e,.55),frutas,false);
+  detalleVivo.conteos.frutales=copasFrutal.length;
+
+  // Sauces llorones en la orilla del lago y del mar
+  const troncosSauce=[],cortinasSauce=[];
+  for(let i=0;i<16;i++){
+    const a=i/16*Math.PI*2+aleatorio(-0.12,0.12);
+    const x=-196+Math.cos(a)*aleatorio(24,30),z=96+Math.sin(a)*aleatorio(16,21);
+    if(enZonaCueva(x,z))continue;
+    const h=alturaTerreno(x,z),escala=aleatorio(0.9,1.35);
+    troncosSauce.push(matrizDetalle(x,h+1.5*escala,z,escala,a,aleatorio(-0.12,0.12)));
+    cortinasSauce.push(matrizDetalle(x,h+3.6*escala,z,escala,a));
+    colisionadores.push({x,z,r:0.55});
+  }
+  for(let i=0;i<7;i++){
+    const x=aleatorio(-240,180),z=aleatorio(252,272),h=alturaTerreno(x,z);
+    const escala=aleatorio(0.85,1.2);
+    troncosSauce.push(matrizDetalle(x,h+1.5*escala,z,escala,aleatorio(0,6)));
+    cortinasSauce.push(matrizDetalle(x,h+3.6*escala,z,escala,aleatorio(0,6)));
+  }
+  instanciarDetalle(new THREE.CylinderGeometry(0.24,0.42,3,7),
+    matDetalle(0x5f4a34,1),troncosSauce);
+  instanciarDetalle(new THREE.ConeGeometry(2.7,4.6,9,1,true),
+    matDetalle(0x59823e,1,{side:THREE.DoubleSide,transparent:true,opacity:.95}),
+    cortinasSauce);
+  detalleVivo.conteos.sauces=cortinasSauce.length;
+}
+
+// ---------- Arbustos con bayas y setas comestibles (recolectables) ----------
+function arbustoBayas(x,z){
+  const g=new THREE.Group();const h=alturaTerreno(x,z);
+  g.position.set(x,h,z);
+  const verde=matDetalle(0x3d6b34,1,{flatShading:true});
+  for(let i=0;i<4;i++){
+    const bola=new THREE.Mesh(new THREE.IcosahedronGeometry(aleatorio(0.5,0.78),1),verde);
+    bola.position.set(aleatorio(-0.55,0.55),aleatorio(0.42,0.78),aleatorio(-0.55,0.55));
+    bola.castShadow=true;g.add(bola);
+  }
+  const bayaMat=matDetalle(0xc22e4a,.45);
+  const bayas=new THREE.Group();
+  for(let i=0;i<22;i++){
+    const a=aleatorio(0,Math.PI*2),elev=aleatorio(-0.2,1.1),r=aleatorio(0.72,1.02);
+    const baya=new THREE.Mesh(new THREE.SphereGeometry(0.055,7,6),bayaMat);
+    baya.position.set(Math.cos(a)*r*Math.cos(elev),0.62+Math.sin(elev)*0.55,
+      Math.sin(a)*r*Math.cos(elev));
+    bayas.add(baya);
+  }
+  g.add(bayas);g.add(sombraContacto(1.05));
+  escena.add(g);
+  registrarInteractuable('bayas',x,z,'Recolectar bayas 🫐 (+comida)',{radio:3.4,grupoBayas:bayas});
+}
+function grupoSetas(x,z){
+  const g=new THREE.Group();const h=alturaTerreno(x,z);
+  g.position.set(x,h,z);
+  const troncoCaido=new THREE.Mesh(new THREE.CylinderGeometry(0.24,0.3,2.6,8),MAT.tronco);
+  troncoCaido.rotation.z=Math.PI/2;troncoCaido.rotation.y=aleatorio(0,3);
+  troncoCaido.position.y=0.24;troncoCaido.castShadow=true;g.add(troncoCaido);
+  const setas=new THREE.Group();
+  for(let i=0;i<9;i++){
+    const sx=aleatorio(-1.05,1.05),sz=aleatorio(-0.55,0.55),escala=aleatorio(0.8,1.7);
+    const tallo=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.07,0.24,6),
+      matDetalle(0xe8dcc2,1));
+    tallo.position.set(sx,0.42,sz);tallo.scale.setScalar(escala);setas.add(tallo);
+    const sombrero=new THREE.Mesh(new THREE.ConeGeometry(0.19,0.16,9),
+      matDetalle(i%3?0xb3541e:0x8a5a34,.8));
+    sombrero.position.set(sx,0.42+0.16*escala,sz);sombrero.scale.setScalar(escala);
+    sombrero.castShadow=true;setas.add(sombrero);
+  }
+  g.add(setas);escena.add(g);
+  registrarInteractuable('setas',x,z,'Recolectar setas 🍄 (+comida)',{radio:3.4,grupoBayas:setas});
+}
+{
+  let bayasPuestas=0,intentos=0;
+  while(bayasPuestas<38&&intentos<500){
+    intentos++;
+    const pueblo=PUEBLOS[entero(0,2)];
+    const a=aleatorio(0,Math.PI*2),r=aleatorio(pueblo.radio*0.55,pueblo.radio*1.5);
+    const x=pueblo.x+Math.cos(a)*r,z=pueblo.z+Math.sin(a)*r;
+    if(!sitioLibreDetalle(x,z,7))continue;
+    arbustoBayas(x,z);bayasPuestas++;
+  }
+  let setasPuestas=0;intentos=0;
+  while(setasPuestas<26&&intentos<500){
+    intentos++;
+    const arbol=posicionesArboles[entero(0,posicionesArboles.length-1)];
+    if(!arbol)continue;
+    const x=arbol.x+aleatorio(-4.5,4.5),z=arbol.z+aleatorio(-4.5,4.5);
+    if(!sitioLibreDetalle(x,z,6))continue;
+    grupoSetas(x,z);setasPuestas++;
+  }
+  detalleVivo.conteos.arbustosBayas=bayasPuestas;
+  detalleVivo.conteos.gruposSetas=setasPuestas;
+}
+
+// ---------- Fauna nueva: conejos, zorros, jabalíes, búhos, murciélagos ----------
+const DATOS_FAUNA={
+  conejo:{vida:18,velocidad:7.6,radio:0.16,altura:0.32,xp:6,comida:1,
+    aviso:'🐰 Conejo cazado: carne en el suelo.'},
+  zorro:{vida:38,velocidad:8.2,radio:0.26,altura:0.55,xp:12,comida:1,
+    aviso:'🦊 Zorro abatido.'},
+  jabali:{vida:130,velocidad:8.8,radio:0.46,altura:0.85,xp:30,comida:5,
+    aviso:'🐗 ¡Jabalí cazado! Mucha carne en el suelo.'},
+  buho:{vida:20,velocidad:6.4,radio:0.2,altura:0.5,xp:9,comida:1,
+    aviso:'🦉 Búho abatido.'},
+  murcielago:{vida:12,velocidad:7.2,radio:0.15,altura:0.3,xp:8,comida:1,
+    aviso:'🦇 Murciélago abatido.'}
+};
+function crearFauna(tipo,x,z,opciones={}){
+  const g=new THREE.Group();const patas=[];let cabeza=null,cola=null,alas=null;
+  const mat=(color,rough=.95)=>matDetalle(color,rough);
+  const bola=(radio,color,sx,sy,sz,px,py,pz)=>{
+    const m=new THREE.Mesh(new THREE.SphereGeometry(radio,12,10),mat(color));
+    m.scale.set(sx,sy,sz);m.position.set(px,py,pz);m.castShadow=true;g.add(m);return m;};
+  const pataSimple=(px,py,pz,largo,radio,color)=>{
+    const pata=new THREE.Group();pata.position.set(px,py,pz);
+    const pierna=new THREE.Mesh(new THREE.CylinderGeometry(radio,radio*0.75,largo,7),mat(color));
+    pierna.position.y=-largo/2;pata.add(pierna);g.add(pata);patas.push(pata);return pata;};
+  if(tipo==='conejo'){
+    const pelaje=contadorAnimal%3?0x9a8a76:0xd8d2c4;
+    bola(0.3,pelaje,0.82,0.85,1.3,0,0.36,-0.05);
+    cabeza=new THREE.Group();cabeza.position.set(0,0.52,0.34);
+    const craneo=new THREE.Mesh(new THREE.SphereGeometry(0.19,11,9),mat(pelaje));
+    craneo.castShadow=true;cabeza.add(craneo);
+    for(const lado of[-1,1]){
+      const oreja=new THREE.Mesh(new THREE.ConeGeometry(0.07,0.46,7),mat(pelaje));
+      oreja.position.set(lado*0.09,0.36,-0.04);oreja.rotation.z=lado*-0.16;cabeza.add(oreja);
+      const interior=new THREE.Mesh(new THREE.ConeGeometry(0.038,0.34,6),mat(0xe8a8b8));
+      interior.position.set(lado*0.09,0.34,0.015);interior.rotation.z=lado*-0.16;cabeza.add(interior);
+      const ojo=new THREE.Mesh(new THREE.SphereGeometry(0.032,8,7),mat(0x14100c,.3));
+      ojo.position.set(lado*0.13,0.05,0.13);cabeza.add(ojo);
+    }
+    const nariz=new THREE.Mesh(new THREE.SphereGeometry(0.035,7,6),mat(0xc26a7a,.5));
+    nariz.position.set(0,-0.03,0.19);cabeza.add(nariz);g.add(cabeza);
+    cola=bola(0.13,0xf2ead8,1,1,1,0,0.42,-0.44);
+    pataSimple(-0.16,0.3,0.24,0.3,0.05,pelaje);pataSimple(0.16,0.3,0.24,0.3,0.05,pelaje);
+    pataSimple(-0.19,0.32,-0.3,0.34,0.07,pelaje);pataSimple(0.19,0.32,-0.3,0.34,0.07,pelaje);
+    g.add(sombraContacto(0.45));
+  }else if(tipo==='zorro'){
+    bola(0.4,0xc46a2e,0.74,0.78,1.45,0,0.58,0);
+    bola(0.34,0xe8dcc2,0.62,0.55,1.2,0,0.44,0.08);
+    cabeza=new THREE.Group();cabeza.position.set(0,0.78,0.55);
+    const craneo=new THREE.Mesh(new THREE.SphereGeometry(0.23,12,10),mat(0xc46a2e));
+    craneo.scale.set(0.88,0.9,1.05);craneo.castShadow=true;cabeza.add(craneo);
+    const hocico=new THREE.Mesh(new THREE.ConeGeometry(0.13,0.42,8),mat(0xe8dcc2));
+    hocico.rotation.x=Math.PI/2.2;hocico.position.set(0,-0.06,0.34);cabeza.add(hocico);
+    for(const lado of[-1,1]){
+      const oreja=new THREE.Mesh(new THREE.ConeGeometry(0.11,0.34,7),mat(0x8a4a22));
+      oreja.position.set(lado*0.16,0.3,-0.04);oreja.rotation.z=lado*-0.3;cabeza.add(oreja);
+      const ojo=new THREE.Mesh(new THREE.SphereGeometry(0.038,8,7),mat(0x14100c,.3));
+      ojo.position.set(lado*0.13,0.06,0.18);cabeza.add(ojo);
+    }
+    g.add(cabeza);
+    cola=new THREE.Group();cola.position.set(0,0.66,-0.58);
+    const colaMalla=new THREE.Mesh(new THREE.SphereGeometry(0.24,10,8),mat(0xc46a2e));
+    colaMalla.scale.set(0.72,0.72,1.9);colaMalla.position.z=-0.36;cola.add(colaMalla);
+    const punta=new THREE.Mesh(new THREE.SphereGeometry(0.17,9,7),mat(0xf2ead8));
+    punta.scale.set(0.7,0.7,1.2);punta.position.z=-0.78;cola.add(punta);
+    cola.rotation.x=0.35;g.add(cola);
+    for(const [lx,lz] of[[-0.19,0.36],[0.19,0.36],[-0.19,-0.38],[0.19,-0.38]])
+      pataSimple(lx,0.48,lz,0.5,0.055,0x8a4a22);
+    g.add(sombraContacto(0.68));
+  }else if(tipo==='jabali'){
+    bola(0.66,0x4a3a2e,0.88,0.92,1.5,0,0.82,0);
+    bola(0.5,0x5d4a38,0.8,0.7,1.1,0,1.12,-0.25); // lomo con cerdas
+    for(let i=0;i<12;i++){ // cerdas erizadas
+      const cerda=new THREE.Mesh(new THREE.ConeGeometry(0.035,0.3,5),mat(0x2e241c));
+      cerda.position.set(aleatorio(-0.24,0.24),1.42,aleatorio(-0.8,0.35));
+      cerda.rotation.x=aleatorio(-0.4,0.1);g.add(cerda);
+    }
+    cabeza=new THREE.Group();cabeza.position.set(0,0.78,0.92);
+    const craneo=new THREE.Mesh(new THREE.SphereGeometry(0.42,13,11),mat(0x4a3a2e));
+    craneo.scale.set(0.85,0.88,1.2);craneo.castShadow=true;cabeza.add(craneo);
+    const hocico=new THREE.Mesh(new THREE.CylinderGeometry(0.2,0.26,0.42,10),mat(0x8a6a58));
+    hocico.rotation.x=Math.PI/2;hocico.position.set(0,-0.12,0.55);cabeza.add(hocico);
+    for(const lado of[-1,1]){
+      const colmillo=new THREE.Mesh(new THREE.ConeGeometry(0.05,0.34,7),mat(0xf2ead8,.5));
+      colmillo.position.set(lado*0.24,-0.12,0.52);colmillo.rotation.z=lado*0.5;
+      colmillo.rotation.x=-0.35;cabeza.add(colmillo);
+      const oreja=new THREE.Mesh(new THREE.ConeGeometry(0.12,0.3,7),mat(0x3a2c20));
+      oreja.position.set(lado*0.3,0.36,-0.08);oreja.rotation.z=lado*-0.5;cabeza.add(oreja);
+      const ojo=new THREE.Mesh(new THREE.SphereGeometry(0.045,8,7),
+        new THREE.MeshStandardMaterial({color:0x1c1008,emissive:0x5a1400,emissiveIntensity:.8}));
+      ojo.position.set(lado*0.3,0.12,0.34);cabeza.add(ojo);
+    }
+    g.add(cabeza);
+    cola=new THREE.Group();cola.position.set(0,0.95,-0.98);
+    const colaMalla=new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.045,0.55,6),mat(0x3a2c20));
+    colaMalla.position.y=-0.24;cola.add(colaMalla);g.add(cola);
+    for(const [lx,lz] of[[-0.34,0.55],[0.34,0.55],[-0.34,-0.58],[0.34,-0.58]])
+      pataSimple(lx,0.62,lz,0.64,0.09,0x3a2c20);
+    g.add(sombraContacto(1.05));
+  }else if(tipo==='buho'){
+    bola(0.3,0x7a5c3e,0.88,1.18,0.92,0,0.5,0);
+    bola(0.24,0xd8c4a0,0.78,1,0.5,0,0.44,0.16);
+    cabeza=new THREE.Group();cabeza.position.set(0,0.88,0.08);
+    const craneo=new THREE.Mesh(new THREE.SphereGeometry(0.25,12,10),mat(0x7a5c3e));
+    craneo.scale.set(1.08,0.92,0.92);craneo.castShadow=true;cabeza.add(craneo);
+    for(const lado of[-1,1]){
+      const disco=new THREE.Mesh(new THREE.CircleGeometry(0.115,12),mat(0xe8dcc2));
+      disco.position.set(lado*0.11,0.03,0.215);cabeza.add(disco);
+      const ojo=new THREE.Mesh(new THREE.SphereGeometry(0.055,9,8),
+        new THREE.MeshStandardMaterial({color:0xffb52e,emissive:0xa86400,emissiveIntensity:1.1}));
+      ojo.position.set(lado*0.11,0.03,0.24);cabeza.add(ojo);
+      const cuerno=new THREE.Mesh(new THREE.ConeGeometry(0.06,0.24,6),mat(0x5d4630));
+      cuerno.position.set(lado*0.18,0.28,-0.02);cuerno.rotation.z=lado*-0.35;cabeza.add(cuerno);
+    }
+    const pico=new THREE.Mesh(new THREE.ConeGeometry(0.05,0.16,7),mat(0x3a2c20,.5));
+    pico.rotation.x=Math.PI;pico.position.set(0,-0.1,0.24);cabeza.add(pico);g.add(cabeza);
+    alas=[];
+    for(const lado of[-1,1]){
+      const ala=new THREE.Group();ala.position.set(lado*0.24,0.68,0);
+      const malla=new THREE.Mesh(new THREE.SphereGeometry(0.34,10,8),mat(0x6b4f34));
+      malla.scale.set(1.6,0.16,0.8);malla.position.x=lado*0.4;malla.castShadow=true;
+      ala.add(malla);g.add(ala);alas.push(ala);
+    }
+    cola=caja(mat(0x6b4f34),0.3,0.05,0.4,0,0.22,-0.34);g.add(cola);
+    pataSimple(-0.12,0.2,0.05,0.22,0.035,0xc7a23a);
+    pataSimple(0.12,0.2,0.05,0.22,0.035,0xc7a23a);
+    g.add(sombraContacto(0.45));
+  }else{ // murciélago
+    bola(0.17,0x3a3238,0.9,0.9,1.25,0,0.3,0);
+    cabeza=new THREE.Group();cabeza.position.set(0,0.4,0.2);
+    const craneo=new THREE.Mesh(new THREE.SphereGeometry(0.13,10,9),mat(0x3a3238));
+    cabeza.add(craneo);
+    for(const lado of[-1,1]){
+      const oreja=new THREE.Mesh(new THREE.ConeGeometry(0.06,0.22,6),mat(0x4a3f46));
+      oreja.position.set(lado*0.08,0.17,-0.02);oreja.rotation.z=lado*-0.3;cabeza.add(oreja);
+      const ojo=new THREE.Mesh(new THREE.SphereGeometry(0.028,7,6),
+        new THREE.MeshStandardMaterial({color:0xff5a4a,emissive:0x8a1400,emissiveIntensity:1}));
+      ojo.position.set(lado*0.07,0.03,0.1);cabeza.add(ojo);
+    }
+    g.add(cabeza);
+    alas=[];
+    for(const lado of[-1,1]){
+      const ala=new THREE.Group();ala.position.set(lado*0.13,0.38,0);
+      const membrana=new THREE.Mesh(new THREE.CircleGeometry(0.42,9,0,Math.PI),
+        matDetalle(0x4a3f46,.9,{side:THREE.DoubleSide}));
+      membrana.scale.set(1.35,0.75,1);membrana.position.x=lado*0.4;
+      membrana.rotation.z=lado>0?-0.25:Math.PI+0.25;ala.add(membrana);
+      g.add(ala);alas.push(ala);
+    }
+  }
+  const sueloY=opciones.sueloY??alturaTerreno(x,z);
+  g.position.set(x,sueloY+(opciones.alturaVuelo||0),z);
+  escena.add(g);
+  const datos=DATOS_FAUNA[tipo];
+  const animal={id:contadorAnimal++,tipo,esAnimal:true,esFaunaNueva:true,x,z,tx:x,tz:z,
+    trot:0,vida:datos.vida,grupo:g,patas,cabeza,cola,alas,
+    rumbo:Math.random()*Math.PI*2,fase:Math.random()*10,velocidadActual:0,
+    asustadoHasta:0,pastandoHasta:0,volando:(tipo==='buho'||tipo==='murcielago')?0.6:0,
+    tiempoMuerto:0,sueloY,alturaVuelo:opciones.alturaVuelo||0,
+    centroX:opciones.centroX??x,centroZ:opciones.centroZ??z,
+    embistiendoHasta:0,proximaEmbestida:0,ultimoGolpe:0,
+    radioImpacto:datos.radio,alturaImpacto:datos.altura};
+  animales.push(animal);return animal;
+}
+{
+  const madrigueras=[[-178,-118],[-70,128],[96,-150],[150,118],[-238,160],[60,196]];
+  for(const [cx,cz] of madrigueras)
+    for(let i=0;i<3;i++)crearFauna('conejo',cx+aleatorio(-13,13),cz+aleatorio(-11,11));
+  for(const [cx,cz] of [[-205,-118],[72,-196],[168,142],[-92,168],[238,-206],[-262,118],[120,40],[-40,-210]])
+    crearFauna('zorro',cx+aleatorio(-9,9),cz+aleatorio(-9,9));
+  for(const [cx,cz] of [[-120,190],[110,-120],[210,150],[-250,-90],[40,-240]])
+    for(let i=0;i<2;i++)crearFauna('jabali',cx+aleatorio(-11,11),cz+aleatorio(-11,11));
+  for(let i=0;i<7;i++){
+    const arbol=posicionesArboles[entero(0,posicionesArboles.length-1)];
+    if(arbol)crearFauna('buho',arbol.x+aleatorio(-2,2),arbol.z+aleatorio(-2,2),
+      {alturaVuelo:5.2*arbol.escala,centroX:arbol.x,centroZ:arbol.z});
+  }
+  // Murciélagos en las dos cuevas, colgando del techo y revoloteando
+  for(const cueva of cuevas){
+    const frente={x:Math.sin(cueva.rotY),z:Math.cos(cueva.rotY)};
+    const lado={x:Math.cos(cueva.rotY),z:-Math.sin(cueva.rotY)};
+    for(let i=0;i<6;i++){
+      const lz=aleatorio(7,cueva.largo-5),lx=aleatorio(-2.4,2.4);
+      const x=cueva.x+lado.x*lx+frente.x*lz,z=cueva.z+lado.z*lx+frente.z*lz;
+      crearFauna('murcielago',x,z,{sueloY:cueva.sueloY,alturaVuelo:aleatorio(2.6,3.6),
+        centroX:x,centroZ:z});
+    }
+  }
+  detalleVivo.conteos.faunaNueva=animales.filter(a=>a.esFaunaNueva).length;
+}
+// Sonidos suaves de fauna, sin fondo continuo: solo cerca y de vez en cuando
+let proximoSonidoFauna=0;
+function sonidoFauna(tipo){
+  if(silencioTotal||!audioCtx)return;
+  try{
+    const t=audioCtx.currentTime;
+    const osc=audioCtx.createOscillator(),gan=audioCtx.createGain();
+    osc.connect(gan);gan.connect(gananciaAmbiente);
+    if(tipo==='buho'){osc.type='sine';osc.frequency.setValueAtTime(392,t);
+      osc.frequency.exponentialRampToValueAtTime(330,t+0.34);
+      gan.gain.setValueAtTime(0.0001,t);
+      gan.gain.exponentialRampToValueAtTime(0.055,t+0.07);
+      gan.gain.exponentialRampToValueAtTime(0.0001,t+0.42);osc.start(t);osc.stop(t+0.45);}
+    else if(tipo==='rana'){osc.type='square';osc.frequency.setValueAtTime(118,t);
+      osc.frequency.exponentialRampToValueAtTime(82,t+0.13);
+      gan.gain.setValueAtTime(0.028,t);
+      gan.gain.exponentialRampToValueAtTime(0.0001,t+0.16);osc.start(t);osc.stop(t+0.18);}
+    else if(tipo==='murcielago'){osc.type='sine';osc.frequency.setValueAtTime(3200,t);
+      osc.frequency.exponentialRampToValueAtTime(1900,t+0.09);
+      gan.gain.setValueAtTime(0.012,t);
+      gan.gain.exponentialRampToValueAtTime(0.0001,t+0.1);osc.start(t);osc.stop(t+0.12);}
+    else{osc.type='sine';osc.frequency.setValueAtTime(aleatorio(2100,2800),t);
+      osc.frequency.exponentialRampToValueAtTime(aleatorio(1500,1900),t+0.11);
+      gan.gain.setValueAtTime(0.02,t);
+      gan.gain.exponentialRampToValueAtTime(0.0001,t+0.13);osc.start(t);osc.stop(t+0.15);}
+  }catch(e){/* sin audio no pasa nada */}
+}
+
+// ---------- Mariposas, abejas, peces y ranas (ambiente) ----------
+{
+  const coloresMariposa=[0xe88ab0,0xf2b84a,0x7ab8e8,0xb48ae8,0xf2f0e2];
+  for(let i=0;i<34;i++){
+    const pueblo=PUEBLOS[i%3];
+    const x=pueblo.x+aleatorio(-pueblo.radio,pueblo.radio)*0.95;
+    const z=pueblo.z+aleatorio(-pueblo.radio,pueblo.radio)*0.95;
+    const g=new THREE.Group();
+    const matAla=matDetalle(coloresMariposa[i%coloresMariposa.length],.7,
+      {side:THREE.DoubleSide});
+    const alas=[];
+    for(const lado of[-1,1]){
+      const ala=new THREE.Group();
+      const malla=new THREE.Mesh(new THREE.CircleGeometry(0.14,9),matAla);
+      malla.scale.set(1.25,0.8,1);malla.position.x=lado*0.15;
+      malla.rotation.x=-Math.PI/2;ala.add(malla);g.add(ala);alas.push(ala);
+    }
+    const cuerpo=new THREE.Mesh(new THREE.CylinderGeometry(0.025,0.035,0.3,6),
+      matDetalle(0x2e2620,.9));
+    cuerpo.rotation.x=Math.PI/2;g.add(cuerpo);
+    g.position.set(x,alturaTerreno(x,z)+1.1,z);escena.add(g);
+    detalleVivo.mariposas.push({grupo:g,alas,cx:x,cz:z,fase:Math.random()*10,
+      radio:aleatorio(3,9),vel:aleatorio(0.35,0.8)});
+  }
+  for(let i=0;i<14;i++){ // abejas zumbando sobre flores y frutales
+    const pueblo=PUEBLOS[i%3];
+    const x=pueblo.x+aleatorio(-40,40),z=pueblo.z+aleatorio(-40,40);
+    const g=new THREE.Group();
+    const cuerpo=new THREE.Mesh(new THREE.SphereGeometry(0.09,9,8),matDetalle(0xf2c23a,.8));
+    cuerpo.scale.set(0.85,0.85,1.3);g.add(cuerpo);
+    for(const dz of[-0.05,0.05]){
+      const franja=new THREE.Mesh(new THREE.TorusGeometry(0.075,0.022,6,12),
+        matDetalle(0x2e2620,.9));
+      franja.position.z=dz;g.add(franja);
+    }
+    const alas=[];
+    for(const lado of[-1,1]){
+      const ala=new THREE.Group();
+      const malla=new THREE.Mesh(new THREE.CircleGeometry(0.1,8),
+        matDetalle(0xffffff,.4,{side:THREE.DoubleSide,transparent:true,opacity:.55}));
+      malla.position.x=lado*0.1;malla.rotation.x=-Math.PI/2;ala.add(malla);
+      g.add(ala);alas.push(ala);
+    }
+    g.position.set(x,alturaTerreno(x,z)+1.3,z);escena.add(g);
+    detalleVivo.mariposas.push({grupo:g,alas,cx:x,cz:z,fase:Math.random()*10,
+      radio:aleatorio(1.6,4),vel:aleatorio(1.4,2.4),esAbeja:true});
+  }
+  // Peces que saltan en el lago y ranas en la orilla
+  for(let i=0;i<7;i++){
+    const g=new THREE.Group();
+    const cuerpo=new THREE.Mesh(new THREE.SphereGeometry(0.22,10,8),matDetalle(0x7ab8c8,.45));
+    cuerpo.scale.set(0.55,0.7,1.7);g.add(cuerpo);
+    const colaPez=new THREE.Mesh(new THREE.ConeGeometry(0.16,0.34,7),matDetalle(0x4a8aa8,.5));
+    colaPez.rotation.x=-Math.PI/2.2;colaPez.position.z=-0.42;g.add(colaPez);
+    g.visible=false;escena.add(g);
+    detalleVivo.peces.push({grupo:g,fase:Math.random()*14,activo:0,
+      x:-196,z:96,angulo:0});
+  }
+  for(let i=0;i<12;i++){
+    const a=i/12*Math.PI*2+aleatorio(-0.15,0.15);
+    const x=-196+Math.cos(a)*aleatorio(21,25),z=96+Math.sin(a)*aleatorio(14,17);
+    const g=new THREE.Group();
+    const cuerpo=new THREE.Mesh(new THREE.SphereGeometry(0.17,10,8),matDetalle(0x4e8a3a,.8));
+    cuerpo.scale.set(1,0.72,1.15);cuerpo.position.y=0.13;cuerpo.castShadow=true;g.add(cuerpo);
+    const garganta=new THREE.Mesh(new THREE.SphereGeometry(0.1,9,7),matDetalle(0xd8e8b8,.8));
+    garganta.position.set(0,0.1,0.15);g.add(garganta);
+    for(const lado of[-1,1]){
+      const ojo=new THREE.Mesh(new THREE.SphereGeometry(0.045,8,7),matDetalle(0x14100c,.35));
+      ojo.position.set(lado*0.09,0.27,0.1);g.add(ojo);
+      const pata=new THREE.Mesh(new THREE.SphereGeometry(0.09,8,7),matDetalle(0x3d7030,.85));
+      pata.scale.set(0.7,0.5,1.5);pata.position.set(lado*0.17,0.07,-0.08);g.add(pata);
+    }
+    g.position.set(x,alturaTerreno(x,z),z);g.rotation.y=a+Math.PI/2;escena.add(g);
+    detalleVivo.ranas.push({grupo:g,garganta,x,z,fase:Math.random()*10,salto:0});
+  }
+  detalleVivo.conteos.mariposasYAbejas=detalleVivo.mariposas.length;
+  detalleVivo.conteos.ranas=detalleVivo.ranas.length;
+}
+
+// ---------- Fuegos: contenedores y coches ardiendo, humo y brasas ----------
+function crearFuego(x,y,z,escala=1,conLuz=true){
+  const g=new THREE.Group();g.position.set(x,y,z);escena.add(g);
+  const llamas=[];
+  for(let i=0;i<5;i++){
+    const llama=new THREE.Mesh(new THREE.ConeGeometry(0.34*escala,1.5*escala,8),
+      new THREE.MeshBasicMaterial({color:i%2?0xff8c2e:0xffc23a,transparent:true,
+        opacity:0.82,blending:THREE.AdditiveBlending,depthWrite:false}));
+    llama.position.set(aleatorio(-0.5,0.5)*escala,0.72*escala,aleatorio(-0.5,0.5)*escala);
+    g.add(llama);llamas.push(llama);
+  }
+  const brasa=new THREE.Mesh(new THREE.CircleGeometry(0.95*escala,14),
+    new THREE.MeshBasicMaterial({color:0xff5a14,transparent:true,opacity:.75,
+      blending:THREE.AdditiveBlending,depthWrite:false}));
+  brasa.rotation.x=-Math.PI/2;brasa.position.y=0.06;g.add(brasa);
+  let luz=null;
+  if(conLuz){luz=new THREE.PointLight(0xff8a30,26*escala,22*escala,1.9);
+    luz.position.y=1.5*escala;g.add(luz);}
+  const humos=[];
+  for(let i=0;i<6;i++){
+    const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:texSuave,
+      color:0x3a3a3e,transparent:true,opacity:0.32,depthWrite:false}));
+    sprite.userData={avance:i/6,deriva:aleatorio(-0.6,0.6)};
+    g.add(sprite);humos.push(sprite);
+  }
+  const fuego={grupo:g,llamas,humos,luz,x,y,z,escala,fase:Math.random()*10};
+  detalleVivo.fuegos.push(fuego);return fuego;
+}
+function contenedorArdiendo(x,z,rotY,color){
+  const g=new THREE.Group();const h=alturaTerreno(x,z);
+  g.position.set(x,h,z);g.rotation.y=rotY;escena.add(g);
+  const texChapa=texturaCanvas(256,(ctx,t)=>{
+    ctx.fillStyle=color;ctx.fillRect(0,0,t,t);
+    for(let i=0;i<t;i+=32){
+      ctx.fillStyle='rgba(0,0,0,.28)';ctx.fillRect(i,0,7,t);
+      ctx.fillStyle='rgba(255,255,255,.13)';ctx.fillRect(i+7,0,4,t);
+    }
+    for(let i=0;i<46;i++){ // óxido y hollín
+      ctx.fillStyle=`rgba(${40+entero(0,60)},${22+entero(0,30)},14,${aleatorio(.16,.5)})`;
+      ctx.beginPath();ctx.arc(aleatorio(0,t),aleatorio(0,t),aleatorio(5,30),0,7);ctx.fill();
+    }
+    ctx.fillStyle='rgba(255,255,255,.72)';ctx.font='bold 30px sans-serif';
+    ctx.fillText('VALLE CARGO',18,52);
+  },2,1);
+  const chapa=new THREE.MeshStandardMaterial({map:texChapa,roughness:.72,metalness:.35});
+  const cuerpo=caja(chapa,6.1,2.6,2.45,0,1.32,0);g.add(cuerpo);
+  // Puertas abiertas y negro por dentro, con el fuego saliendo
+  const interior=caja(matDetalle(0x120d0a,1),0.12,2.25,2.1,3.02,1.3,0);g.add(interior);
+  for(const lado of[-1,1]){
+    const puerta=caja(chapa,0.09,2.3,1.18,3.45,1.28,lado*1.45);
+    puerta.rotation.y=lado*0.95;g.add(puerta);
+  }
+  const techoHundido=caja(matDetalle(0x2e2a28,.9),3.4,0.12,2.2,-0.8,2.68,0);
+  techoHundido.rotation.z=0.07;g.add(techoHundido);
+  for(let i=0;i<6;i++) // cajas quemadas alrededor
+    g.add(caja(matDetalle(0x241c16,1),aleatorio(.5,.95),aleatorio(.4,.8),aleatorio(.5,.95),
+      aleatorio(3.6,5.6),0.32,aleatorio(-2.4,2.4)));
+  colisionadores.push({x,z,r:3.1});
+  const boca={x:x+Math.cos(rotY)*3.4,z:z-Math.sin(rotY)*3.4};
+  crearFuego(boca.x,h+0.15,boca.z,1.25,true);
+  crearFuego(x+aleatorio(-1.6,1.6),h+2.55,z+aleatorio(-0.6,0.6),0.8,false);
+  return g;
+}
+function cocheArdiendo(x,z,rotY){
+  const g=new THREE.Group();const h=alturaTerreno(x,z);
+  g.position.set(x,h,z);g.rotation.y=rotY;escena.add(g);
+  const quemado=matDetalle(0x1e1c1a,.92);
+  const carroceria=caja(quemado,1.78,0.62,4.15,0,0.62,0);g.add(carroceria);
+  const cabina=caja(matDetalle(0x14161a,.6),1.6,0.58,2.05,0,1.18,-0.15);g.add(cabina);
+  const capo=caja(quemado,1.7,0.09,1.25,0,1.12,1.85);capo.rotation.x=-0.62;g.add(capo);
+  for(const [lx,lz] of[[-0.82,1.35],[0.82,1.35],[-0.82,-1.35],[0.82,-1.35]]){
+    const rueda=new THREE.Mesh(new THREE.CylinderGeometry(0.34,0.34,0.24,12),
+      MAT.neumatico);
+    rueda.rotation.z=Math.PI/2;rueda.position.set(lx,0.34,lz);g.add(rueda);
+  }
+  const puertaAbierta=caja(quemado,0.08,0.72,1.05,1.25,0.72,0.55);
+  puertaAbierta.rotation.y=-0.9;g.add(puertaAbierta);
+  colisionadores.push({x,z,r:2.15});
+  crearFuego(x+Math.sin(rotY)*1.55,h+0.75,z+Math.cos(rotY)*1.55,0.95,true);
+  return g;
+}
+{
+  const sitiosContenedor=[[-118,-28,0.4,'#8a4a2e'],[-172,6,-0.3,'#2e5a6b'],
+    [58,42,1.2,'#6b3a2e'],[6,108,0.2,'#4a5d3a'],[168,-34,-0.7,'#7a3a3a'],
+    [226,-102,0.9,'#3a4a6b'],[-64,-6,0.1,'#8a6a2e']];
+  for(const [x,z,rot,color] of sitiosContenedor)contenedorArdiendo(x,z,rot,color);
+  const sitiosCoche=[[-96,4.5,0.25],[-28,-5,-0.18],[88,5.5,0.42],[150,-6,0.12],
+    [-196,-34,0.8],[36,58,-0.5],[214,-58,0.66]];
+  for(const [x,z,rot] of sitiosCoche)cocheArdiendo(x,z,rot);
+  // Bidones ardiendo como hogueras improvisadas en cruces y pueblos
+  for(const [x,z] of [[-150,-18],[30,38],[195,-40],[-52,2],[120,3],[-226,10]]){
+    const h=alturaTerreno(x,z);
+    const bidon=new THREE.Mesh(new THREE.CylinderGeometry(0.42,0.42,1.05,13),
+      matDetalle(0x5a4632,.75,{metalness:.3}));
+    bidon.position.set(x,h+0.53,z);bidon.castShadow=true;escena.add(bidon);
+    crearFuego(x,h+1.02,z,0.55,false);
+    colisionadores.push({x,z,r:0.62});
+  }
+  detalleVivo.conteos.fuegos=detalleVivo.fuegos.length;
+}
+
+// ---------- Atrezo: neumáticos, bidones, charcos, grafitis, ropa, juguetes ----------
+{
+  const neumaticos=[],bidones=[];
+  for(let i=0;i<130;i++){
+    const pueblo=PUEBLOS[entero(0,2)];
+    const a=aleatorio(0,Math.PI*2),r=aleatorio(6,pueblo.radio*1.05);
+    const x=pueblo.x+Math.cos(a)*r,z=pueblo.z+Math.sin(a)*r;
+    if(!sitioLibreDetalle(x,z,6.5))continue;
+    const h=alturaTerreno(x,z),escala=aleatorio(0.8,1.15);
+    neumaticos.push(matrizDetalle(x,h+0.17*escala,z,escala,aleatorio(0,6),0,1,Math.PI/2));
+    if(Math.random()<0.4) // pila de dos
+      neumaticos.push(matrizDetalle(x+aleatorio(-.15,.15),h+0.5*escala,z+aleatorio(-.15,.15),
+        escala,aleatorio(0,6),0,1,Math.PI/2));
+  }
+  instanciarDetalle(new THREE.TorusGeometry(0.34,0.16,8,16),MAT.neumatico,neumaticos);
+  const coloresBidon=[0x2e6b8a,0xb3541e,0x5a6b4a,0x8a8f96,0x7a3a3a];
+  for(let i=0;i<110;i++){
+    const enCarretera=Math.random()<0.45;
+    const x=enCarretera?aleatorio(-285,285)
+      :PUEBLOS[entero(0,2)].x+aleatorio(-58,58);
+    const z=enCarretera?(Math.random()<0.5?-1:1)*aleatorio(7.5,13)
+      :PUEBLOS[entero(0,2)].z+aleatorio(-58,58);
+    if(!sitioLibreDetalle(x,z,6))continue;
+    const h=alturaTerreno(x,z),tumbado=Math.random()<0.28;
+    bidones.push(matrizDetalle(x,h+(tumbado?0.44:0.53),z,1,aleatorio(0,6),
+      tumbado?Math.PI/2:0));
+  }
+  const mallaBidones=instanciarDetalle(new THREE.CylinderGeometry(0.42,0.42,1.05,12),
+    matDetalle(0xffffff,.62,{metalness:.32}),bidones);
+  bidones.forEach((_,i)=>mallaBidones.setColorAt(i,
+    new THREE.Color(coloresBidon[i%coloresBidon.length])));
+  if(mallaBidones.instanceColor)mallaBidones.instanceColor.needsUpdate=true;
+  detalleVivo.conteos.neumaticos=neumaticos.length;
+  detalleVivo.conteos.bidones=bidones.length;
+
+  // Charcos con reflejo del cielo en calles y plazas
+  const matCharco=new THREE.MeshStandardMaterial({color:0x9fc4d8,roughness:.05,
+    metalness:.88,transparent:true,opacity:.82});
+  const charcos=[];
+  for(let i=0;i<70;i++){
+    const enCarretera=Math.random()<0.55;
+    const pueblo=PUEBLOS[entero(0,2)];
+    const x=enCarretera?aleatorio(-290,290):pueblo.x+aleatorio(-52,52);
+    const z=enCarretera?aleatorio(-5.5,5.5):pueblo.z+aleatorio(-52,52);
+    if(enZonaCueva(x,z))continue;
+    charcos.push(matrizDetalle(x,alturaTerreno(x,z)+0.045,z,
+      aleatorio(0.9,2.6),aleatorio(0,6),0,aleatorio(0.45,0.8),-Math.PI/2));
+  }
+  const mallaCharcos=instanciarDetalle(new THREE.CircleGeometry(1,18),matCharco,charcos,false);
+  mallaCharcos.receiveShadow=false;
+  detalleVivo.conteos.charcos=charcos.length;
+
+  // Grafitis nuevos en fachadas
+  const frasesGrafiti=['NO SALIR','SOS','EVACUADOS','EL VALLE RESISTE','BUSCO A MI HIJO',
+    'NO BEBER','PELIGRO','VOLVEREMOS','SIN GASOLINA','DIOS NOS MIRE'];
+  const coloresGrafiti=['#e84a4a','#f2c23a','#4ab8e8','#e8e2d4','#7ae88a'];
+  let grafitis=0;
+  for(let i=0;i<frasesGrafiti.length*2;i++){
+    const ed=edificiosColocados[entero(0,edificiosColocados.length-1)];
+    if(!ed)continue;
+    const tex=texturaCanvas(256,(ctx,t)=>{
+      ctx.clearRect(0,0,t,t);
+      ctx.save();ctx.translate(t/2,t/2);ctx.rotate(aleatorio(-0.09,0.09));
+      ctx.font='900 44px sans-serif';ctx.textAlign='center';
+      ctx.fillStyle=coloresGrafiti[i%coloresGrafiti.length];
+      ctx.globalAlpha=0.88;
+      const palabras=frasesGrafiti[i%frasesGrafiti.length].split(' ');
+      palabras.forEach((palabra,j)=>ctx.fillText(palabra,0,(j-(palabras.length-1)/2)*48+16));
+      ctx.globalAlpha=0.5;
+      for(let gota=0;gota<14;gota++)
+        ctx.fillRect(aleatorio(-95,95),aleatorio(-30,55),3,aleatorio(12,52));
+      ctx.restore();
+    });
+    const plano=new THREE.Mesh(new THREE.PlaneGeometry(4.6,2.3),
+      new THREE.MeshStandardMaterial({map:tex,transparent:true,roughness:.95,
+        polygonOffset:true,polygonOffsetFactor:-2}));
+    const frente={x:Math.sin(ed.rotY),z:Math.cos(ed.rotY)};
+    const lado={x:Math.cos(ed.rotY),z:-Math.sin(ed.rotY)};
+    const desplazamiento=aleatorio(-1,1)*(ed.ancho/2-2.4);
+    plano.position.set(
+      ed.x+frente.x*(ed.fondo/2+0.09)+lado.x*desplazamiento,
+      alturaTerreno(ed.x,ed.z)+aleatorio(1.5,2.4),
+      ed.z+frente.z*(ed.fondo/2+0.09)+lado.z*desplazamiento);
+    plano.rotation.y=ed.rotY;
+    escena.add(plano);grafitis++;
+  }
+  detalleVivo.conteos.grafitis=grafitis;
+
+  // Ropa tendida abandonada entre postes, ondeando
+  for(let i=0;i<9;i++){
+    const pueblo=PUEBLOS[i%3];
+    const x=pueblo.x+aleatorio(-38,38),z=pueblo.z+aleatorio(-38,38);
+    if(!sitioLibreDetalle(x,z,7))continue;
+    const h=alturaTerreno(x,z),rotY=aleatorio(0,Math.PI);
+    const g=new THREE.Group();g.position.set(x,h,z);g.rotation.y=rotY;escena.add(g);
+    for(const lado of[-1,1])
+      g.add(caja(MAT.madera,0.12,2.5,0.12,lado*2.6,1.25,0));
+    const puntos=[];
+    for(let p=0;p<=12;p++){
+      const t=p/12;
+      puntos.push(new THREE.Vector3(-2.6+t*5.2,2.42-Math.sin(t*Math.PI)*0.3,0));
+    }
+    const cuerda=new THREE.Line(new THREE.BufferGeometry().setFromPoints(puntos),
+      new THREE.LineBasicMaterial({color:0xd8d2c4}));
+    g.add(cuerda);
+    const prendas=[];
+    const coloresRopa=[0xe8e2d4,0x4a7ab8,0xc24a4a,0x7ab84a,0xf2c23a,0xe88ab0];
+    for(let p=0;p<5;p++){
+      const prenda=new THREE.Mesh(new THREE.PlaneGeometry(0.72,0.95,1,3),
+        matDetalle(coloresRopa[(i+p)%coloresRopa.length],.95,{side:THREE.DoubleSide}));
+      const t=0.14+p*0.18;
+      prenda.position.set(-2.6+t*5.2,1.92-Math.sin(t*Math.PI)*0.3,0);
+      prenda.castShadow=true;g.add(prenda);prendas.push(prenda);
+    }
+    detalleVivo.ropas.push({grupo:g,prendas,fase:Math.random()*10});
+  }
+
+  // Maletas, juguetes y recuerdos tirados junto al avión y en los pueblos
+  const sitiosRecuerdo=[[SPAWN.x+7,SPAWN.z+5],[SPAWN.x-5,SPAWN.z-8],
+    [-150,-42],[-138,-66],[30,62],[44,88],[195,-56],[182,-84],[-196,74]];
+  for(const [x,z] of sitiosRecuerdo){
+    const h=alturaTerreno(x,z),g=new THREE.Group();
+    g.position.set(x,h,z);g.rotation.y=aleatorio(0,6);escena.add(g);
+    const maleta=caja(matDetalle([0x8a4a2e,0x2e5a6b,0x6b2e3a][entero(0,2)],.8),
+      0.85,0.28,0.6,0,0.16,0);
+    maleta.rotation.z=aleatorio(-0.14,0.14);g.add(maleta);
+    g.add(caja(matDetalle(0x2e2620,.8),0.4,0.07,0.1,0,0.36,0));
+    const pelota=new THREE.Mesh(new THREE.SphereGeometry(0.24,12,10),
+      matDetalle(0xe84a4a,.55));
+    pelota.position.set(aleatorio(0.7,1.3),0.24,aleatorio(-0.7,0.7));
+    pelota.castShadow=true;g.add(pelota);
+    const franja=new THREE.Mesh(new THREE.TorusGeometry(0.235,0.035,7,18),
+      matDetalle(0xf2ead8,.6));
+    franja.position.copy(pelota.position);franja.rotation.x=aleatorio(0,3);g.add(franja);
+    // Osito de peluche sentado
+    const osito=new THREE.Group();osito.position.set(aleatorio(-1.4,-0.8),0,aleatorio(-0.6,0.9));
+    const peluche=matDetalle(0xa9763f,1);
+    const cuerpoOsito=new THREE.Mesh(new THREE.SphereGeometry(0.24,11,9),peluche);
+    cuerpoOsito.scale.set(0.9,1.05,0.85);cuerpoOsito.position.y=0.28;osito.add(cuerpoOsito);
+    const cabezaOsito=new THREE.Mesh(new THREE.SphereGeometry(0.19,11,9),peluche);
+    cabezaOsito.position.y=0.62;osito.add(cabezaOsito);
+    for(const lado of[-1,1]){
+      const oreja=new THREE.Mesh(new THREE.SphereGeometry(0.075,8,7),peluche);
+      oreja.position.set(lado*0.14,0.78,0);osito.add(oreja);
+      const brazo=new THREE.Mesh(new THREE.SphereGeometry(0.09,8,7),peluche);
+      brazo.scale.set(0.7,1.5,0.7);brazo.position.set(lado*0.27,0.34,0.05);
+      brazo.rotation.z=lado*0.7;osito.add(brazo);
+    }
+    osito.rotation.z=0.18;g.add(osito);
+  }
+  detalleVivo.conteos.recuerdos=sitiosRecuerdo.length;
+}
+
+// ---------- Neones parpadeantes, cables con chispas y tuberías con vapor ----------
+{
+  const textosNeon=[['BAR','#ff5a8a'],['HOTEL','#4ab8e8'],['FARMACIA','#4ae88a'],
+    ['TALLER','#f2c23a'],['CINE','#b48ae8'],['24H','#ff8a3a']];
+  textosNeon.forEach(([texto,color],i)=>{
+    const pueblo=PUEBLOS[i%3];
+    const x=pueblo.x+aleatorio(-30,30),z=pueblo.z+aleatorio(-30,30);
+    if(!sitioLibreDetalle(x,z,7))return;
+    const h=alturaTerreno(x,z),rotY=aleatorio(0,Math.PI*2);
+    const g=new THREE.Group();g.position.set(x,h,z);g.rotation.y=rotY;escena.add(g);
+    g.add(caja(MAT.metal,0.14,3.6,0.14,-1.5,1.8,0));
+    g.add(caja(MAT.metal,0.14,3.6,0.14,1.5,1.8,0));
+    const tex=texturaCanvas(256,(ctx,t)=>{
+      ctx.fillStyle='#14161c';ctx.fillRect(0,0,t,t/2+40);
+      ctx.font='900 58px sans-serif';ctx.textAlign='center';
+      ctx.shadowColor=color;ctx.shadowBlur=22;ctx.fillStyle=color;
+      ctx.fillText(texto,t/2,92);ctx.fillText(texto,t/2,92);
+    });
+    const material=new THREE.MeshBasicMaterial({map:tex,transparent:false});
+    const cartel=new THREE.Mesh(new THREE.PlaneGeometry(3.6,1.5),material);
+    cartel.position.y=3.55;g.add(cartel);
+    const luz=new THREE.PointLight(new THREE.Color(color),7,13,2);
+    luz.position.set(0,3.4,1.2);g.add(luz);
+    detalleVivo.neones.push({material,luz,fase:Math.random()*10,x,z});
+  });
+
+  for(let i=0;i<7;i++){
+    const x=aleatorio(-260,260),z=(i%2?1:-1)*aleatorio(10,16);
+    const h=alturaTerreno(x,z),rotY=aleatorio(-0.4,0.4);
+    const g=new THREE.Group();g.position.set(x,h,z);g.rotation.y=rotY;escena.add(g);
+    const poste=caja(MAT.madera,0.22,6.4,0.22,0,3.2,0);
+    poste.rotation.z=aleatorio(0.1,0.24);g.add(poste);
+    g.add(caja(MAT.madera,2.4,0.16,0.16,0.6,5.9,0));
+    // Cable caído hasta el suelo, en catenaria
+    const puntos=[];
+    for(let p=0;p<=16;p++){
+      const t=p/16;
+      puntos.push(new THREE.Vector3(1.5+t*4.6,
+        5.85-Math.pow(t,1.6)*5.55+Math.sin(t*Math.PI)*0.25,t*1.4));
+    }
+    const cable=new THREE.Line(new THREE.BufferGeometry().setFromPoints(puntos),
+      new THREE.LineBasicMaterial({color:0x14161a}));
+    g.add(cable);
+    const chispa=new THREE.PointLight(0x9fd4ff,0,9,2);
+    const extremo=puntos[puntos.length-1];
+    chispa.position.copy(extremo).y=0.35;g.add(chispa);
+    detalleVivo.cables.push({grupo:g,chispa,x:x+6,z:z+1.4,fase:Math.random()*10,
+      proxima:aleatorio(1,6)});
+    colisionadores.push({x,z,r:0.5});
+  }
+
+  for(let i=0;i<6;i++){
+    const pueblo=PUEBLOS[i%3];
+    const x=pueblo.x+aleatorio(-36,36),z=pueblo.z+aleatorio(-36,36);
+    if(!sitioLibreDetalle(x,z,7))continue;
+    const h=alturaTerreno(x,z);
+    const g=new THREE.Group();g.position.set(x,h,z);g.rotation.y=aleatorio(0,6);
+    escena.add(g);
+    const tubo=new THREE.Mesh(new THREE.CylinderGeometry(0.34,0.38,2.5,12),
+      matDetalle(0x7a7d80,.55,{metalness:.6}));
+    tubo.position.y=1.25;tubo.castShadow=true;g.add(tubo);
+    const codo=new THREE.Mesh(new THREE.TorusGeometry(0.42,0.3,9,14,Math.PI/2),
+      matDetalle(0x6e7176,.55,{metalness:.6}));
+    codo.position.set(0.42,2.5,0);codo.rotation.z=Math.PI;g.add(codo);
+    const salida=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.34,1.1,11),
+      matDetalle(0x7a7d80,.55,{metalness:.6}));
+    salida.rotation.z=Math.PI/2;salida.position.set(1.15,2.92,0);g.add(salida);
+    const vapores=[];
+    for(let v=0;v<5;v++){
+      const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:texSuave,
+        color:0xe8f0f2,transparent:true,opacity:0.3,depthWrite:false}));
+      sprite.userData={avance:v/5};
+      g.add(sprite);vapores.push(sprite);
+    }
+    detalleVivo.vapores.push({grupo:g,vapores,x,z,fase:Math.random()*10});
+    colisionadores.push({x,z,r:0.75});
+  }
+  detalleVivo.conteos.neones=detalleVivo.neones.length;
+  detalleVivo.conteos.cables=detalleVivo.cables.length;
+  detalleVivo.conteos.tuberias=detalleVivo.vapores.length;
+}
+
+// ---------- Hojas cayendo, polen al sol y brasas (partículas ambientales) ----------
+function crearPuntosAmbiente(n,color,tamano,opacidad){
+  const posiciones=new Float32Array(n*3),semillas=[];
+  for(let i=0;i<n;i++)semillas.push({x:aleatorio(-42,42),y:aleatorio(0,16),
+    z:aleatorio(-42,42),fase:Math.random()*10,vel:aleatorio(0.5,1.3)});
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.BufferAttribute(posiciones,3));
+  const puntos=new THREE.Points(geo,new THREE.PointsMaterial({color,size:tamano,
+    transparent:true,opacity:opacidad,depthWrite:false}));
+  puntos.frustumCulled=false;escena.add(puntos);
+  return {puntos,posiciones,semillas,n};
+}
+const hojasCayendo=crearPuntosAmbiente(260,0x8ab84a,0.17,0.85);
+const polenSol=crearPuntosAmbiente(220,0xffe9a8,0.09,0.7);
+const brasasAmbiente=crearPuntosAmbiente(180,0xffa03a,0.11,0.95);
+detalleVivo.puntosAmbiente=[hojasCayendo.puntos,polenSol.puntos,brasasAmbiente.puntos];
+
+// ---------- Actualización del detalle vivo ----------
+function actualizarDetalleVivo(dt,tiempo,esNoche){
+  const calidad=ajustes.graficos;
+  const foco=jugando?jugador:{x:SPAWN.x,z:SPAWN.z};
+  // Fuegos: llamas que bailan, humo que sube y luz que parpadea
+  for(const fuego of detalleVivo.fuegos){
+    const cerca=Math.hypot(foco.x-fuego.x,foco.z-fuego.z)<85;
+    fuego.grupo.visible=cerca||calidad!=='baja';
+    if(!fuego.grupo.visible)continue;
+    fuego.llamas.forEach((llama,i)=>{
+      const baile=1+Math.sin(tiempo*11+fuego.fase+i*1.7)*0.24
+        +Math.sin(tiempo*23+i*3.1)*0.1;
+      llama.scale.set(1,baile,1);
+      llama.rotation.y=tiempo*2.2+i;
+      llama.material.opacity=0.68+Math.sin(tiempo*13+i*2.3)*0.18;
+    });
+    if(fuego.luz)fuego.luz.intensity=(24+Math.sin(tiempo*12+fuego.fase)*6
+      +Math.sin(tiempo*29)*3)*fuego.escala*(esNoche?1.25:0.8);
+    for(const humo of fuego.humos){
+      humo.userData.avance+=dt*0.14;
+      if(humo.userData.avance>1)humo.userData.avance-=1;
+      const a=humo.userData.avance;
+      humo.position.set(humo.userData.deriva*a*3+fuego.escala*0.4*a,
+        (1.6+a*7.5)*fuego.escala,humo.userData.deriva*a*1.6);
+      const tam=(1.6+a*5.2)*fuego.escala;
+      humo.scale.set(tam,tam,1);
+      humo.material.opacity=(calidad==='baja'?0.16:0.3)*(1-a)*Math.min(a*5,1);
+    }
+  }
+  // Neones que parpadean, más visibles de noche
+  for(const neon of detalleVivo.neones){
+    const parpadeo=Math.sin(tiempo*31+neon.fase)>0.86
+      ||Math.sin(tiempo*7.3+neon.fase*3)>0.96?0.25:1;
+    const fuerza=(esNoche?1:0.42)*parpadeo;
+    neon.material.color.setScalar(0.35+fuerza*0.85);
+    neon.luz.intensity=8*fuerza;
+  }
+  // Cables caídos: chispazos de vez en cuando
+  for(const cable of detalleVivo.cables){
+    cable.proxima-=dt;
+    if(cable.proxima<0){
+      cable.proxima=aleatorio(2.5,9);
+      if(Math.hypot(foco.x-cable.x,foco.z-cable.z)<46){
+        cable.chispa.intensity=16;
+        estallar(cable.x,alturaTerreno(cable.x,cable.z)+0.4,cable.z,0x9fd4ff,12,2.6,1.5);
+        sonido('golpe');
+      }
+    }
+    cable.chispa.intensity=Math.max(0,cable.chispa.intensity-dt*55);
+  }
+  // Vapor de tuberías
+  for(const tuberia of detalleVivo.vapores){
+    for(const vapor of tuberia.vapores){
+      vapor.userData.avance+=dt*0.32;
+      if(vapor.userData.avance>1)vapor.userData.avance-=1;
+      const a=vapor.userData.avance;
+      vapor.position.set(1.75+a*2.6,2.92+a*1.7,Math.sin(tiempo*2+tuberia.fase)*0.2*a);
+      const tam=0.7+a*2.1;vapor.scale.set(tam,tam,1);
+      vapor.material.opacity=0.34*(1-a)*Math.min(a*6,1);
+    }
+  }
+  // Ropa ondeando
+  for(const ropa of detalleVivo.ropas)
+    ropa.prendas.forEach((prenda,i)=>{
+      prenda.rotation.x=Math.sin(tiempo*2.4+ropa.fase+i*0.9)*0.34;
+      prenda.rotation.y=Math.sin(tiempo*1.7+ropa.fase+i)*0.16;
+    });
+  // Mariposas y abejas solo de día
+  const hayLuz=!esNoche;
+  for(const bicho of detalleVivo.mariposas){
+    bicho.grupo.visible=hayLuz&&calidad!=='baja';
+    if(!bicho.grupo.visible)continue;
+    const t=tiempo*bicho.vel+bicho.fase;
+    const x=bicho.cx+Math.cos(t)*bicho.radio+Math.sin(t*2.7)*1.4;
+    const z=bicho.cz+Math.sin(t*0.83)*bicho.radio+Math.cos(t*2.2)*1.4;
+    bicho.grupo.position.set(x,alturaTerreno(x,z)+1.05
+      +Math.sin(tiempo*3.1+bicho.fase)*0.34,z);
+    bicho.grupo.rotation.y=-t;
+    const aleteo=Math.sin(tiempo*(bicho.esAbeja?42:19)+bicho.fase)*(bicho.esAbeja?0.5:0.95);
+    bicho.alas[0].rotation.z=aleteo;bicho.alas[1].rotation.z=-aleteo;
+  }
+  // Peces saltando en el lago
+  for(const pez of detalleVivo.peces){
+    pez.fase-=dt;
+    if(pez.fase<0&&pez.activo<=0){
+      pez.activo=0.85;pez.fase=aleatorio(3,11);
+      pez.x=-196+aleatorio(-17,17);pez.z=96+aleatorio(-10,10);
+      pez.angulo=aleatorio(0,Math.PI*2);
+      pez.grupo.visible=hayLuz||Math.random()<0.4;
+      if(Math.hypot(foco.x-pez.x,foco.z-pez.z)<55)
+        estallar(pez.x,alturaTerreno(pez.x,pez.z)+0.55,pez.z,0x9fd4e8,10,1.7,2.6);
+    }
+    if(pez.activo>0){
+      pez.activo-=dt;
+      const avance=1-pez.activo/0.85;
+      const y=alturaTerreno(pez.x,pez.z)+0.45+Math.sin(avance*Math.PI)*1.15;
+      pez.grupo.position.set(pez.x+Math.sin(pez.angulo)*avance*2.4,y,
+        pez.z+Math.cos(pez.angulo)*avance*2.4);
+      pez.grupo.rotation.y=pez.angulo;
+      pez.grupo.rotation.x=(avance-0.5)*1.9;
+      if(pez.activo<=0)pez.grupo.visible=false;
+    }
+  }
+  // Ranas: garganta que se hincha y saltitos si te acercas
+  for(const rana of detalleVivo.ranas){
+    const pulso=0.82+Math.max(0,Math.sin(tiempo*2.6+rana.fase))*0.55;
+    rana.garganta.scale.set(pulso,pulso,pulso);
+    const dist=jugando?Math.hypot(foco.x-rana.x,foco.z-rana.z):999;
+    if(dist<3.2&&rana.salto<=0){
+      rana.salto=0.55;
+      const a=Math.atan2(rana.x-foco.x,rana.z-foco.z);
+      rana.x+=Math.sin(a)*1.7;rana.z+=Math.cos(a)*1.7;
+      if(Math.random()<0.6)sonidoFauna('rana');
+    }
+    if(rana.salto>0){
+      rana.salto-=dt;
+      const avance=1-rana.salto/0.55;
+      rana.grupo.position.set(rana.x,alturaTerreno(rana.x,rana.z)
+        +Math.sin(avance*Math.PI)*0.55,rana.z);
+    }else rana.grupo.position.y=alturaTerreno(rana.x,rana.z);
+  }
+  // Hojas cayendo y polen al sol alrededor del jugador
+  const actualizarPuntos=(sistema,caida,visible)=>{
+    sistema.puntos.visible=visible;
+    if(!visible)return;
+    const baseY=alturaTerreno(foco.x,foco.z);
+    sistema.semillas.forEach((semilla,i)=>{
+      semilla.y-=dt*caida*semilla.vel;
+      semilla.x+=Math.sin(tiempo*1.3+semilla.fase)*dt*1.6+dt*0.7;
+      if(semilla.y<0){semilla.y=aleatorio(9,16);semilla.x=aleatorio(-42,42);
+        semilla.z=aleatorio(-42,42);}
+      if(semilla.x>44)semilla.x=-44;
+      sistema.posiciones[i*3]=foco.x+semilla.x;
+      sistema.posiciones[i*3+1]=baseY+semilla.y;
+      sistema.posiciones[i*3+2]=foco.z+semilla.z;
+    });
+    sistema.puntos.geometry.attributes.position.needsUpdate=true;
+  };
+  actualizarPuntos(hojasCayendo,0.85,calidad!=='baja');
+  actualizarPuntos(polenSol,-0.12,calidad==='alta'&&hayLuz);
+  // Brasas flotantes cerca del fuego más cercano
+  let fuegoCercano=null,distFuego=999;
+  for(const fuego of detalleVivo.fuegos){
+    const d=Math.hypot(foco.x-fuego.x,foco.z-fuego.z);
+    if(d<distFuego){distFuego=d;fuegoCercano=fuego;}
+  }
+  brasasAmbiente.puntos.visible=!!fuegoCercano&&distFuego<55&&calidad!=='baja';
+  if(brasasAmbiente.puntos.visible){
+    brasasAmbiente.semillas.forEach((semilla,i)=>{
+      semilla.y+=dt*1.5*semilla.vel;
+      if(semilla.y>6){semilla.y=0;semilla.x=aleatorio(-1.6,1.6);semilla.z=aleatorio(-1.6,1.6);}
+      brasasAmbiente.posiciones[i*3]=fuegoCercano.x+semilla.x
+        +Math.sin(tiempo*2.4+semilla.fase)*0.5;
+      brasasAmbiente.posiciones[i*3+1]=fuegoCercano.y+0.5+semilla.y;
+      brasasAmbiente.posiciones[i*3+2]=fuegoCercano.z+semilla.z;
+    });
+    brasasAmbiente.puntos.geometry.attributes.position.needsUpdate=true;
+  }
+  // Polvo al correr y salpicaduras al pisar charcos con lluvia
+  if(jugando&&jugador.velocidad>4&&Math.random()<dt*7)
+    estallar(jugador.x,alturaSuelo(jugador.x,jugador.z)+0.18,jugador.z,
+      lloviendo?0x9fd4e8:0xc9b98f,3,1.15,lloviendo?2.8:0.7);
+  // Sonidos de fauna de vez en cuando, según la hora y la cercanía
+  const ahora=performance.now()/1000;
+  if(jugando&&ahora>proximoSonidoFauna){
+    proximoSonidoFauna=ahora+aleatorio(6,15);
+    const enCueva=!!dentroDeCueva(jugador.x,jugador.z);
+    if(enCueva)sonidoFauna('murcielago');
+    else if(esNoche&&Math.random()<0.65)sonidoFauna('buho');
+    else if(Math.hypot(jugador.x+196,jugador.z-96)<48)sonidoFauna('rana');
+    else if(hayLuz)sonidoFauna('pajaro');
+  }
+}
+
 // ---------- Actualización conjunta del mundo vivo ----------
 function actualizarMundoVivo(dt,tiempo,esNoche){
   actualizarGraficosVivos(dt,tiempo,esNoche);
@@ -6538,6 +7660,7 @@ function actualizarMundoVivo(dt,tiempo,esNoche){
   actualizarHordaNocturna(esNoche);
   actualizarTorreta(dt,tiempo);
   actualizarPings(dt,tiempo);
+  actualizarDetalleVivo(dt,tiempo,esNoche);
   // Recoger suministros del helicóptero da logro y XP una vez
   if(helicoptero.cajaAterrizada&&jugando&&!helicoptero.logroDado
      &&Math.hypot(jugador.x-helicoptero.destino.x,jugador.z-helicoptero.destino.z)<5){
@@ -6563,7 +7686,8 @@ window.__juego={jugador,zombis,supervivientes,grupoJugador,humanoide,animarHuman
   empezar:()=>{if(!jugando)document.getElementById('btnJugar').click();},
   alternarPanel,mostrarFin,mostrarTutorial,animales,saqueadores,campamentosSaqueadores,
   helicoptero,iniciarHelicoptero,progreso,mejorasArma,ganarXP,crearPing,pings,
-  mostrarChat,bancosNiebla,rayosBosque,danarAnimal,danarSaqueador};
+  mostrarChat,bancosNiebla,rayosBosque,danarAnimal,danarSaqueador,
+  detalleVivo,crearFauna,sonidoFauna,actualizarDetalleVivo};
 const reloj=new THREE.Clock();
 let tiempoTotal=0;
 function bucle(){
@@ -6642,6 +7766,8 @@ function aplicarGraficos(){
   const granoEl=document.getElementById('grano');if(granoEl)granoEl.style.display=q==='baja'?'none':'';
   const gradoEl=document.getElementById('grado');if(gradoEl)gradoEl.style.opacity=q==='baja'?0.12:0.22;
   if(typeof polvo!=='undefined')polvo.visible=q==='alta';
+  if(window.__detalleVivo&&window.__detalleVivo.puntosAmbiente)
+    window.__detalleVivo.puntosAmbiente.forEach(p=>{p.visible=q!=='baja';});
   if(window.__vegDensa)for(const {malla,total} of window.__vegDensa)
     malla.count=Math.floor(total*(q==='baja'?0.32:q==='media'?0.68:1));
   escena.traverse(o=>{if(o.material)o.material.needsUpdate=true;});
@@ -6829,7 +7955,8 @@ const PASOS_TUTORIAL=[
   '🗺️ <b>M</b> mapa del valle · <b>Esc</b> pausa y ajustes · Encuentra a tu hijo sin marcador',
   '🚪 Entra en casas y edificios con <b>E / F</b> · 🕳 Las cuevas guardan armas especiales: lleva la <b>linterna (L)</b>',
   '🦌 Caza animales, pesca en el lago y mejora armas en las <b>mesas de trabajo</b> · ⭐ Sube de nivel y desbloquea logros',
-  '💬 <b>Enter</b> chat del equipo · <b>P</b> marcar un punto · 🏴 Cuidado con los campamentos de saqueadores'];
+  '💬 <b>Enter</b> chat del equipo · <b>P</b> marcar un punto · 🏴 Cuidado con los campamentos de saqueadores',
+  '🫐 Recolecta <b>bayas y setas</b> con E / F · 🐗 Cuidado: los jabalíes embisten si te acercas'];
 let tutorialPaso=0,tutorialHasta=0;
 function mostrarTutorial(){
   if(tutorialPaso>=PASOS_TUTORIAL.length){$('tutorial').style.display='none';return;}
