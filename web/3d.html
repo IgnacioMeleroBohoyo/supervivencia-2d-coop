@@ -3508,6 +3508,7 @@ async function sustituirEdificios(){
       contenedor.rotation.y=edificio.rotY;
       escena.add(contenedor);
       escena.remove(edificio.grupo);
+      edificio.grupo=contenedor; // culling por distancia sobre el GLB
     }catch(e){/* se queda la primitiva de respaldo */}
   }
 }
@@ -3527,6 +3528,7 @@ async function sustituirCoches(){
       escena.add(contenedor);
       escena.remove(cocheColocado.grupo);
       cocheColocado.grupoGLB=contenedor;   // para poder conducirlo
+      cocheColocado.grupo=contenedor;      // culling por distancia sobre el GLB
     }catch(e){/* respaldo primitivo */}
   }
 }
@@ -3545,6 +3547,7 @@ async function sustituirFarolas(){
       contenedor.rotation.y=farolaColocada.rotY;
       escena.add(contenedor);
       escena.remove(farolaColocada.grupo);
+      farolaColocada.grupo=contenedor; // culling por distancia sobre el GLB
     }
   }catch(e){/* respaldo primitivo */}
 }
@@ -3603,6 +3606,7 @@ async function bosqueGLB(){
       contenedor.position.set(x,alturaTerreno(x,z),z);
       contenedor.rotation.y=Math.random()*Math.PI*2;
       escena.add(contenedor);
+      propsCC0.push({grupo:contenedor,x,z,distancia:165});
     };
     for(const pueblo of PUEBLOS){
       for(let i=0;i<5;i++){
@@ -3650,6 +3654,7 @@ async function atrezoUrbano(){
         contenedor.position.set(x,alturaTerreno(x,z),z);
         contenedor.rotation.y=Math.random()*Math.PI*2;
         escena.add(contenedor);
+        propsCC0.push({grupo:contenedor,x,z,distancia:155});
       }
     }catch(e){/* sin esta pieza */}
   }
@@ -4758,8 +4763,8 @@ let horaDecimal=7.6,dia=1;
 const PALETAS=[
   {hora:0,  arriba:0x060d1f,abajo:0x16233c,sol:0x8fb4e8,intensidad:0,   ambiente:0.16,niebla:0x101c2c,exposicion:0.82},
   {hora:5.5,arriba:0x1d3550,abajo:0x7a6a72,sol:0xffb37a,intensidad:0.5, ambiente:0.3, niebla:0x5a6672,exposicion:0.95},
-  {hora:7.5,arriba:0x4a90c4,abajo:0xf7dfae,sol:0xffd9a0,intensidad:2.6, ambiente:0.82,niebla:0xd8e2c2,exposicion:1.34},
-  {hora:13, arriba:0x3d84c6,abajo:0xe2f0e8,sol:0xfff0d0,intensidad:3.0, ambiente:0.92,niebla:0xd4e4c8,exposicion:1.3},
+  {hora:7.5,arriba:0x4a90c4,abajo:0xf7dfae,sol:0xffd9a0,intensidad:2.6, ambiente:0.82,niebla:0xdde4c4,exposicion:1.36},
+  {hora:13, arriba:0x3d84c6,abajo:0xe2f0e8,sol:0xfff0d0,intensidad:3.0, ambiente:0.92,niebla:0xdce8c6,exposicion:1.33},
   {hora:18.5,arriba:0x3a5a8c,abajo:0xf7b26a,sol:0xff9a4d,intensidad:2.0,ambiente:0.58,niebla:0xc9b294,exposicion:1.24},
   {hora:20.3,arriba:0x14264a,abajo:0x8a5a63,sol:0xff8a5a,intensidad:0.35,ambiente:0.3, niebla:0x4a4a58,exposicion:0.98},
   {hora:21.5,arriba:0x060d1f,abajo:0x16233c,sol:0x8fb4e8,intensidad:0,   ambiente:0.16,niebla:0x101c2c,exposicion:0.82},
@@ -4784,7 +4789,7 @@ function actualizarCielo(dt){
   cielo.material.uniforms.solColor.value.copy(mezclarColor(a.sol,b.sol,t));
   escena.fog.color.copy(mezclarColor(a.niebla,b.niebla,t));
   const amanecer=Math.max(0,1-Math.abs(horaDecimal-7.2)/1.6);
-  escena.fog.density=(horaDecimal>20.5||horaDecimal<5.5?0.0042:0.00155+amanecer*0.0017)*(window.__factorNiebla||1);
+  escena.fog.density=(horaDecimal>20.5||horaDecimal<5.5?0.0042:0.00172+amanecer*0.0017)*(window.__factorNiebla||1);
   renderer.toneMappingExposure=a.exposicion+(b.exposicion-a.exposicion)*t;
   ambiente.intensity=a.ambiente+(b.ambiente-a.ambiente)*t;
   ambiente.color.copy(mezclarColor(a.abajo,b.abajo,t)).lerp(_colorTmpC.setHex(0xffffff),0.35);
@@ -6556,6 +6561,492 @@ function actualizarGraficosVivos(dt,tiempo,esNoche){
   }
   window.__grupoZonas=grupoZonas;
 }
+// ---------- Ciudad verde postapocalíptica (referencia The Last of Us) ----------
+// Ciudad Portuaria y Periferia invadidas por la vegetación: ladrillo alto,
+// hiedra, ventanas rotas/tapiadas, toldos, calles inundadas con coches
+// sumergidos, autopista elevada colapsada con puente de arco y edificio
+// emblemático de cúpula dorada. Todo propio en código, instanciado y
+// troceado por celdas (culling existente), sin luces nuevas. Posiciones
+// fijas con la semilla del mundo: igual para anfitrión e invitados.
+{
+  const grupoUrbano=new THREE.Group();escena.add(grupoUrbano);
+  const conteos={torres:0,hiedra:0,ventanasRotas:0,tapiadas:0,toldos:0,
+    hierbaUrbana:0,charcos:0,coches:0,arbolesGrandes:0};
+  const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),
+        v=new THREE.Vector3(),s=new THREE.Vector3(),colTmp=new THREE.Color();
+  const poner=(malla,i,x,y,z,rotY=0,esc=1,escY=null,escZ=null,rotX=0,rotZ=0)=>{
+    e.set(rotX,rotY,rotZ);q.setFromEuler(e);
+    s.set(esc,escY===null?esc:escY,escZ===null?esc:escZ);
+    v.set(x,y,z);m4.compose(v,q,s);malla.setMatrixAt(i,m4);
+  };
+  // Texturas propias: ladrillo envejecido con humedad y hiedra con alpha
+  const texLadrilloViejo=texturaCanvas(256,(g,t)=>{
+    g.fillStyle='#9a8d7c';g.fillRect(0,0,t,t);
+    const alto=15,ancho=48;
+    for(let fila=0;fila<t/alto;fila++)for(let col=-1;col<t/ancho+1;col++){
+      const x=col*ancho+(fila%2?ancho/2:0),y=fila*alto;
+      g.fillStyle=['#7d4434','#8a4f3a','#6f3d30','#93573f','#7a4a3c'][entero(0,4)];
+      g.globalAlpha=aleatorio(.78,1);g.fillRect(x+2,y+2,ancho-4,alto-4);g.globalAlpha=1;
+      g.fillStyle='rgba(30,26,20,.28)';g.fillRect(x+2,y+alto-6,ancho-4,3);
+      if(Math.random()<.3){g.fillStyle='rgba(52,74,42,.35)';
+        g.fillRect(x+aleatorio(4,30),y+3,aleatorio(6,18),alto-6);}
+    }
+    for(let i=0;i<26;i++){ // chorretones de humedad
+      g.fillStyle=`rgba(38,44,34,${aleatorio(.12,.3)})`;
+      g.fillRect(Math.random()*t,Math.random()*t*.5,aleatorio(3,9),aleatorio(40,150));}
+  },2.2,3.2);
+  const texHiedra=texturaCanvas(128,(g,t)=>{
+    g.clearRect(0,0,t,t);
+    for(let i=0;i<150;i++){
+      const x=Math.random()*t,y=Math.random()*t,r=aleatorio(5,13);
+      g.fillStyle=['#2f5c28','#3d7031','#4d8439','#5d9440','#274d24'][entero(0,4)];
+      g.beginPath();g.ellipse(x,y,r,r*.72,Math.random()*3,0,7);g.fill();
+      g.fillStyle='rgba(190,220,150,.35)';
+      g.beginPath();g.ellipse(x-r*.3,y-r*.3,r*.38,r*.24,0,0,7);g.fill();
+    }
+  });
+  const matLadrilloViejo=new THREE.MeshStandardMaterial({map:texLadrilloViejo,roughness:.96});
+  const matLadrilloOscuro=new THREE.MeshStandardMaterial({map:texLadrilloViejo,color:0x9a8a80,roughness:.97});
+  const matHormigonViejo=new THREE.MeshStandardMaterial({map:texHormigon('#8f887c'),roughness:.97});
+  const matHiedra=new THREE.MeshStandardMaterial({map:texHiedra,transparent:true,
+    alphaTest:.38,roughness:1,side:THREE.DoubleSide});
+  const matVentanaRota=new THREE.MeshStandardMaterial({color:0x10161c,roughness:.35,metalness:.25});
+  const matTablonViejo=new THREE.MeshStandardMaterial({map:texMadera,color:0xb8a890,roughness:1});
+
+  // --- Torres de ladrillo altas y variadas (skyline e infill urbano) ---
+  // Cuerpos instanciados con color por instancia; tejado plano, cornisa y
+  // depósito se añaden como instanciados aparte. Solo Ciudad/Periferia.
+  const torres=[];
+  const zonasUrbanas=[
+    {x:30,z:75,radio:96,n:30,altoMin:13,altoMax:34},     // Ciudad Portuaria
+    {x:-150,z:-55,radio:82,n:22,altoMin:10,altoMax:24}   // Periferia Oeste
+  ];
+  for(const zona of zonasUrbanas){
+    let puestas=0,intentos=0;
+    while(puestas<zona.n&&intentos<900){
+      intentos++;
+      const a=Math.random()*Math.PI*2;
+      const r=zona.radio*aleatorio(.58,1.12);
+      const x=zona.x+Math.cos(a)*r,z=zona.z+Math.sin(a)*r;
+      if(Math.abs(z)<15||dIsla(x,z)>0.93||enPuerto(x,z))continue;
+      if(Math.hypot(x-62,z-104)<24)continue;             // sitio de la cúpula
+      if(Math.hypot(x-30,z-75)<30&&zona.x===30)continue; // plaza despejada
+      if(edificiosColocados.some(ed=>Math.hypot(x-ed.x,z-ed.z)<17))continue;
+      if(torres.some(t=>Math.hypot(x-t.x,z-t.z)<19))continue;
+      const ancho=aleatorio(11,19),fondo=aleatorio(10,16);
+      const alto=aleatorio(zona.altoMin,zona.altoMax);
+      torres.push({x,z,ancho,fondo,alto,rotY:-a+Math.PI/2+aleatorio(-.25,.25),
+        tono:[0xffffff,0xe8d8c8,0xd8c4b2,0xcbb7a4,0xf0e2d2][entero(0,4)]});
+      colisionadores.push({x,z,r:Math.max(ancho,fondo)*.52});
+      puestas++;
+    }
+  }
+  conteos.torres=torres.length;
+  {
+    const geoTorre=new THREE.BoxGeometry(1,1,1);geoTorre.translate(0,.5,0);
+    const cuerpos=new THREE.InstancedMesh(geoTorre,matLadrilloViejo,torres.length);
+    const cornisas=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),matHormigonViejo,torres.length);
+    const depositos=new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(1.05,1.05,1.8,12),
+      new THREE.MeshStandardMaterial({color:0x8a7a68,roughness:.8,metalness:.3}),torres.length);
+    torres.forEach((t,i)=>{
+      const y=alturaTerreno(t.x,t.z)-.3;
+      poner(cuerpos,i,t.x,y,t.z,t.rotY,t.ancho,t.alto,t.fondo);
+      cuerpos.setColorAt(i,colTmp.setHex(t.tono));
+      poner(cornisas,i,t.x,y+t.alto+.22,t.z,t.rotY,t.ancho+.8,.45,t.fondo+.8);
+      const dx=Math.sin(t.rotY)*0+Math.cos(t.rotY)*t.ancho*.24;
+      const dz=-Math.sin(t.rotY)*t.ancho*.24;
+      poner(depositos,i,t.x+dx,y+t.alto+1.35,t.z+dz,t.rotY,1);
+    });
+    cuerpos.castShadow=cuerpos.receiveShadow=true;
+    cornisas.castShadow=true;depositos.castShadow=true;
+    grupoUrbano.add(cuerpos,cornisas,depositos);
+  }
+
+  // --- Fachadas vivas: hiedra, ventanas rotas/tapiadas y toldos ---
+  // Se reparten sobre torres nuevas y edificios existentes de las dos
+  // zonas urbanas, en coordenadas de mundo con la rotación de cada uno.
+  const fachadas=[];
+  for(const t of torres)fachadas.push(t);
+  for(const ed of edificiosColocados){
+    if(Math.hypot(ed.x-30,ed.z-75)<105||Math.hypot(ed.x+150,ed.z+55)<92)
+      fachadas.push({x:ed.x,z:ed.z,ancho:ed.ancho,fondo:ed.fondo,
+        alto:ed.alto+2.6,rotY:ed.rotY});
+  }
+  const enFachada=(f,lx,y,lado=1,extra=.14)=>{
+    const frente={x:Math.sin(f.rotY),z:Math.cos(f.rotY)};
+    const ladoV={x:Math.cos(f.rotY),z:-Math.sin(f.rotY)};
+    return {x:f.x+ladoV.x*lx+frente.x*lado*(f.fondo/2+extra),
+            z:f.z+ladoV.z*lx+frente.z*lado*(f.fondo/2+extra),
+            y:alturaTerreno(f.x,f.z)+y};
+  };
+  { // Hiedra: planos con alpha trepando en columnas irregulares
+    const MAX=3400;
+    const geo=new THREE.PlaneGeometry(2.6,3.4);
+    const hiedra=new THREE.InstancedMesh(geo,matHiedra,MAX);
+    let n=0;
+    for(const f of fachadas){
+      const columnas=entero(3,6);
+      for(let c=0;c<columnas&&n<MAX;c++){
+        const lx0=aleatorio(-f.ancho/2+.8,f.ancho/2-.8);
+        const lado=Math.random()<.78?1:-1;
+        const altoMax=aleatorio(3.5,Math.max(4.5,f.alto*.96));
+        for(let y=1.4;y<altoMax&&n<MAX;y+=aleatorio(1.35,2.15)){
+          const p=enFachada(f,lx0+aleatorio(-.8,.8),y,lado,.16);
+          poner(hiedra,n,p.x,p.y,p.z,f.rotY+(lado<0?Math.PI:0),
+            aleatorio(.75,1.5),aleatorio(.8,1.45),1);
+          hiedra.setColorAt(n,colTmp.setHSL(.29+Math.random()*.05,.48,aleatorio(.3,.46)));
+          n++;
+        }
+      }
+    }
+    hiedra.count=n;conteos.hiedra=n;
+    registrarVegDensa(hiedra); // fracción por calidad + troceo/culling
+  }
+  { // Ventanas rotas (oscuras, alguna con cristal colgando) y tapiadas
+    const MAXV=1500,MAXT=900;
+    const rotas=new THREE.InstancedMesh(new THREE.PlaneGeometry(1.25,1.65),matVentanaRota,MAXV);
+    const tablones=new THREE.InstancedMesh(new THREE.BoxGeometry(1.7,.34,.09),matTablonViejo,MAXT);
+    let nv=0,nt=0;
+    for(const f of fachadas){
+      const plantas=Math.max(1,Math.floor(f.alto/3.1));
+      const cols=Math.max(2,Math.floor(f.ancho/3.2));
+      for(let planta=0;planta<plantas;planta++)for(let c=0;c<cols;c++){
+        if(Math.random()<.42)continue;
+        const lx=-f.ancho/2+(c+.5)*(f.ancho/cols);
+        const y=2+planta*3.1;if(y>f.alto-.8)continue;
+        const lado=Math.random()<.8?1:-1;
+        const p=enFachada(f,lx,y,lado,.2);
+        if(Math.random()<.34&&nt<MAXT-2){ // tapiada con 3 tablones
+          for(let t=0;t<3&&nt<MAXT;t++){
+            const pt=enFachada(f,lx,y-.55+t*.55,lado,.24);
+            poner(tablones,nt,pt.x,pt.y,pt.z,f.rotY+(lado<0?Math.PI:0),
+              1,1,1,0,aleatorio(-.1,.1));nt++;
+          }
+        }else if(nv<MAXV){
+          poner(rotas,nv,p.x,p.y,p.z,f.rotY+(lado<0?Math.PI:0),
+            aleatorio(.85,1.15),aleatorio(.9,1.25),1);nv++;
+        }
+      }
+    }
+    rotas.count=nv;tablones.count=nt;
+    conteos.ventanasRotas=nv;conteos.tapiadas=nt;
+    grupoUrbano.add(rotas,tablones); // troceo automático >=250 + culling
+  }
+  { // Toldos de colores desvaídos sobre plantas bajas
+    const MAX=260;
+    const toldos=new THREE.InstancedMesh(new THREE.BoxGeometry(3.6,.12,1.9),
+      new THREE.MeshStandardMaterial({roughness:.92}),MAX);
+    const colores=[0x8a4a3a,0x4a6b4f,0x5a6b7d,0xa88a4a,0x7d4a52,0x3f6b6b];
+    let n=0;
+    for(const f of fachadas){
+      const nToldos=entero(0,3);
+      for(let i=0;i<nToldos&&n<MAX;i++){
+        const lx=aleatorio(-f.ancho/2+2.2,f.ancho/2-2.2);
+        const p=enFachada(f,lx,3.15,1,1.0);
+        poner(toldos,n,p.x,p.y,p.z,f.rotY,aleatorio(.8,1.5),1,1,.42,aleatorio(-.05,.05));
+        toldos.setColorAt(n,colTmp.setHex(colores[entero(0,colores.length-1)]));
+        n++;
+      }
+    }
+    toldos.count=n;toldos.castShadow=true;conteos.toldos=n;
+    grupoUrbano.add(toldos);
+  }
+
+  // --- Calles verdes: hierba alta urbana, charcos e inundación parcial ---
+  {
+    const texHierbaUrbana=texturaCanvas(128,(g,t)=>{
+      g.clearRect(0,0,t,t);
+      for(let i=0;i<70;i++){
+        const x=8+Math.random()*(t-16);
+        g.strokeStyle=['#4d7a34','#5d8a3c','#3d6b2c','#6b9a44'][entero(0,3)];
+        g.lineWidth=aleatorio(2,4);g.beginPath();g.moveTo(x,t);
+        g.quadraticCurveTo(x+aleatorio(-14,14),t*.55,x+aleatorio(-26,26),aleatorio(0,t*.3));
+        g.stroke();
+      }
+    });
+    const geo=new THREE.PlaneGeometry(1.7,1.5);geo.translate(0,.72,0);
+    const mat=new THREE.MeshStandardMaterial({map:texHierbaUrbana,transparent:true,
+      alphaTest:.36,roughness:1,side:THREE.DoubleSide});
+    const MAX=3000;
+    const hierba=new THREE.InstancedMesh(geo,mat,MAX);
+    let n=0,intentos=0;
+    while(n<MAX&&intentos<42000){
+      intentos++;
+      let x,z;
+      const modo=n%5;
+      if(modo<2){const zona=zonasUrbanas[entero(0,1)];
+        const a=Math.random()*Math.PI*2,r=Math.sqrt(Math.random())*zona.radio;
+        x=zona.x+Math.cos(a)*r;z=zona.z+Math.sin(a)*r;}
+      else if(modo===2){x=aleatorio(-290,290);z=aleatorio(-7.5,7.5);} // carretera
+      else if(modo===3){const p=PUEBLOS[entero(0,1)];x=p.x+aleatorio(-6,6);z=aleatorio(-8,p.z);}
+      else{x=aleatorio(-60,150);z=aleatorio(16,44);} // bajo la autopista
+      if(dIsla(x,z)>0.95||enPuerto(x,z)||enZonaCueva(x,z))continue;
+      if(edificiosColocados.some(ed=>Math.hypot(x-ed.x,z-ed.z)<Math.max(ed.ancho,ed.fondo)*.62))continue;
+      if(torres.some(t=>Math.hypot(x-t.x,z-t.z)<Math.max(t.ancho,t.fondo)*.62))continue;
+      const h=alturaTerreno(x,z);if(h<1.05||h>26)continue;
+      poner(hierba,n,x,h,z,Math.random()*Math.PI,aleatorio(.6,1.25),aleatorio(.5,1.0),1);
+      hierba.setColorAt(n,colTmp.setHSL(.27+Math.random()*.06,.5,aleatorio(.3,.45)));
+      n++;
+    }
+    hierba.count=n;conteos.hierbaUrbana=n;
+    registrarVegDensa(hierba);
+  }
+  const matAguaUrbana=new THREE.MeshPhysicalMaterial({color:0x4a6b5e,roughness:.06,
+    clearcoat:1,transparent:true,opacity:.86});
+  { // Charcos e inundación: láminas reflectantes sobre calles y plazas
+    const MAX=520;
+    const charcos=new THREE.InstancedMesh(new THREE.CircleGeometry(1,20),matAguaUrbana,MAX);
+    let n=0;
+    const charco=(x,z,rx,rz)=>{
+      if(n>=MAX)return;
+      poner(charcos,n,x,alturaTerreno(x,z)+.14,z,Math.random()*Math.PI,rx,rz,1,-Math.PI/2);
+      n++;
+    };
+    // Inundación parcial de Ciudad Portuaria (láminas grandes encadenadas)
+    for(let i=0;i<46;i++){
+      const a=Math.random()*Math.PI*2,r=Math.sqrt(Math.random())*58;
+      charco(30+Math.cos(a)*r,82+Math.sin(a)*r*.8,aleatorio(6,15),aleatorio(4,10));
+    }
+    for(let i=0;i<26;i++){ // Periferia
+      const a=Math.random()*Math.PI*2,r=Math.sqrt(Math.random())*52;
+      charco(-150+Math.cos(a)*r,-55+Math.sin(a)*r,aleatorio(4,10),aleatorio(3,7));
+    }
+    for(let i=0;i<150;i++)charco(aleatorio(-300,300),aleatorio(-5.5,5.5),aleatorio(1.6,5),aleatorio(1,3));
+    for(let i=0;i<120;i++){const zona=zonasUrbanas[entero(0,1)];
+      const a=Math.random()*Math.PI*2,r=Math.sqrt(Math.random())*zona.radio*.9;
+      charco(zona.x+Math.cos(a)*r,zona.z+Math.sin(a)*r,aleatorio(1.4,4.6),aleatorio(1,3));}
+    charcos.count=n;charcos.receiveShadow=true;conteos.charcos=n;
+    grupoUrbano.add(charcos);
+  }
+
+  // --- Coches abandonados en fila, volcados y sumergidos (instanciados) ---
+  {
+    const coches=[];
+    const fila=(x0,z0,dx,dz,n,rotBase,hundido)=>{
+      for(let i=0;i<n;i++){
+        const x=x0+dx*i+aleatorio(-1.2,1.2),z=z0+dz*i+aleatorio(-1.2,1.2);
+        if(Math.hypot(x-SPAWN.x,z-SPAWN.z)<24)continue;
+        coches.push({x,z,rotY:rotBase+aleatorio(-.35,.35),
+          hundido:hundido?aleatorio(.18,.55):aleatorio(0,.1),
+          volcado:Math.random()<.16,
+          color:[0x8a8d90,0x5a6b7d,0x7d3a32,0x3d4a42,0xa89a7d,0x2e3438,0x6b7d8a][entero(0,6)]});
+      }
+    };
+    fila(-6,52,6.4,2.2,9,Math.PI/2,true);        // calle inundada Ciudad
+    fila(52,34,-2.4,6.2,8,0,true);
+    fila(-34,96,6.8,-1.4,8,Math.PI/2,true);
+    fila(-196,-34,6.2,2.6,8,Math.PI/2,false);    // Periferia
+    fila(-118,-84,-2,6.4,7,0,false);
+    fila(-262,3.2,7.4,.4,10,Math.PI/2,false);    // atasco carretera oeste
+    fila(96,-3.4,7.6,-.3,10,Math.PI/2,false);    // atasco carretera este
+    fila(-52,31,7.2,.6,13,Math.PI/2,false);      // sobre la autopista (y se ajusta abajo)
+    const enAutopista=coches.slice(-13);
+    const geoCarroceria=new THREE.BoxGeometry(4.35,.78,1.88);
+    const geoCabina=new THREE.BoxGeometry(2.2,.72,1.7);
+    const geoRueda=new THREE.CylinderGeometry(.37,.37,.3,12);
+    const carrocerias=new THREE.InstancedMesh(geoCarroceria,
+      new THREE.MeshStandardMaterial({roughness:.55,metalness:.35}),coches.length);
+    const cabinas=new THREE.InstancedMesh(geoCabina,MAT.cristal,coches.length);
+    const ruedas=new THREE.InstancedMesh(geoRueda,MAT.neumatico,coches.length*4);
+    let nr=0;
+    coches.forEach((c,i)=>{
+      const sobrePuente=enAutopista.includes(c);
+      const yBase=sobrePuente?alturaTerreno(c.x,30)+9.15:alturaTerreno(c.x,c.z);
+      const y=yBase+(c.volcado?1.05:.62)-c.hundido;
+      const rotZ=c.volcado?Math.PI+aleatorio(-.2,.2):aleatorio(-.04,.04);
+      poner(carrocerias,i,c.x,y,c.z,c.rotY,1,1,1,0,rotZ);
+      carrocerias.setColorAt(i,colTmp.setHex(c.color));
+      const cos=Math.cos(c.rotY),sen=Math.sin(c.rotY);
+      const cabY=c.volcado?y-.62:y+.66-c.hundido*.4;
+      poner(cabinas,i,c.x-sen*.18,cabY,c.z-cos*.18,c.rotY,1,1,1,0,rotZ);
+      for(const px of[-1.45,1.45])for(const pz of[-.88,.88]){
+        const wx=c.x+cos*px+sen*pz,wz=c.z-sen*px+cos*pz;
+        const wy=c.volcado?y+.95:yBase+.37-c.hundido;
+        poner(ruedas,nr++,wx,wy,wz,c.rotY,1,1,1,Math.PI/2,0);
+      }
+      if(!sobrePuente)colisionadores.push({x:c.x,z:c.z,r:2.25});
+    });
+    ruedas.count=nr;
+    carrocerias.castShadow=cabinas.castShadow=true;
+    carrocerias.receiveShadow=true;
+    conteos.coches=coches.length;
+    grupoUrbano.add(carrocerias,cabinas,ruedas);
+  }
+
+  // --- Árboles grandes en plazas y calles (tronco + copas instanciados) ---
+  {
+    const arboles=[];
+    const sitios=[
+      [8,66],[52,66],[16,94],[44,58],[-2,84],[66,84],           // Ciudad
+      [-168,-42],[-134,-44],[-162,-72],[-140,-70],[-150,-30],   // Periferia
+      [-92,10],[-38,-11],[74,11],[142,-11],[196,10]              // carretera
+    ];
+    for(const [x,z] of sitios){
+      if(edificiosColocados.some(ed=>Math.hypot(x-ed.x,z-ed.z)<12))continue;
+      arboles.push({x,z,esc:aleatorio(1.25,1.75),rot:Math.random()*Math.PI*2});
+      colisionadores.push({x,z,r:.85});
+    }
+    const troncos=new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(.34,.62,6.4,9),MAT.tronco,arboles.length);
+    const copas=new THREE.InstancedMesh(
+      new THREE.IcosahedronGeometry(2.6,1),
+      new THREE.MeshStandardMaterial({color:0x3d6b2f,roughness:1,flatShading:true}),
+      arboles.length*5);
+    let nc=0;
+    arboles.forEach((a,i)=>{
+      const y=alturaTerreno(a.x,a.z);
+      poner(troncos,i,a.x,y+3.2*a.esc,a.z,a.rot,a.esc);
+      const lobulos=[[0,7.6,0,1.25],[-2.1,6.4,.7,.9],[2.2,6.7,-.6,.95],
+                     [.7,8.9,-1.1,.85],[-1,8.6,1.2,.8]];
+      for(const [lx,ly,lz,le] of lobulos){
+        poner(copas,nc,a.x+lx*a.esc,y+ly*a.esc,a.z+lz*a.esc,a.rot,le*a.esc,le*a.esc*.82,le*a.esc);
+        copas.setColorAt(nc,colTmp.setHSL(.28+Math.random()*.05,.46,aleatorio(.27,.4)));
+        nc++;
+      }
+    });
+    copas.count=nc;
+    troncos.castShadow=copas.castShadow=true;copas.receiveShadow=true;
+    conteos.arbolesGrandes=arboles.length;
+    grupoUrbano.add(troncos,copas);
+  }
+
+  // --- Autopista elevada colapsada + puente de arco (hito al este) ---
+  {
+    const autopista=new THREE.Group();
+    const matTablero=new THREE.MeshStandardMaterial({map:texAsfalto,color:0xb8b4ac,roughness:.95});
+    const matPilar=new THREE.MeshStandardMaterial({map:texHormigon('#8f887c'),roughness:.97});
+    const Z=30,Y=9;
+    const yBase=alturaTerreno(40,Z);
+    // Tablero en 3 tramos: el último caído/inclinado (colapso)
+    const tramos=[
+      {x0:-64,x1:34,y:Y,rotZ:0},{x0:34,x1:112,y:Y,rotZ:0},
+      {x0:112,x1:158,y:Y-3.4,rotZ:-.16}
+    ];
+    for(const t of tramos){
+      const largo=t.x1-t.x0,cx=(t.x0+t.x1)/2;
+      const tablero=caja(matTablero,largo,.85,11,cx,yBase+t.y,Z);
+      tablero.rotation.z=t.rotZ;autopista.add(tablero);
+      for(const lado of[-5.2,5.2]){
+        const barrera=caja(matPilar,largo,.95,.42,cx,yBase+t.y+.85,Z+lado);
+        barrera.rotation.z=t.rotZ;autopista.add(barrera);
+      }
+      // Línea central desgastada
+      const linea=caja(new THREE.MeshStandardMaterial({color:0xd8d2b8,roughness:.9}),
+        largo,.06,.34,cx,yBase+t.y+.46,Z);
+      linea.rotation.z=t.rotZ;linea.castShadow=false;autopista.add(linea);
+    }
+    // Pilares instanciados (con colisionador) y escombros del tramo caído
+    const pilaresX=[-56,-32,-8,16,42,66,90,110,132];
+    const pilares=new THREE.InstancedMesh(new THREE.BoxGeometry(1.7,1,7.5),matPilar,pilaresX.length);
+    pilaresX.forEach((x,i)=>{
+      const ySuelo=alturaTerreno(x,Z);
+      const alto=(yBase+Y-.4)-ySuelo;
+      poner(pilares,i,x,ySuelo+alto/2,Z,0,1,alto,1);
+      colisionadores.push({x,z:Z,r:2.4});
+    });
+    pilares.castShadow=pilares.receiveShadow=true;
+    autopista.add(pilares);
+    const escombros=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(.8,0),
+      new THREE.MeshStandardMaterial({color:0x7a766c,roughness:1,flatShading:true}),130);
+    for(let i=0;i<130;i++){
+      const x=aleatorio(104,166),z=Z+aleatorio(-9,9);
+      poner(escombros,i,x,alturaTerreno(x,z)+aleatorio(.15,.8),z,
+        Math.random()*Math.PI,aleatorio(.35,1.5));
+    }
+    escombros.castShadow=escombros.receiveShadow=true;
+    autopista.add(escombros);
+    // Puente de arco sobre la autopista, visible desde Ciudad Portuaria
+    const matArco=new THREE.MeshStandardMaterial({color:0x9a5a44,roughness:.62,metalness:.45});
+    const arco=new THREE.Mesh(new THREE.TorusGeometry(17,1.05,10,36,Math.PI),matArco);
+    arco.position.set(122,yBase+Y+.4,Z-5.2);
+    arco.castShadow=true;autopista.add(arco);
+    const arco2=arco.clone();arco2.position.z=Z+5.2;
+    autopista.add(arco2);
+    // Tirantes del arco al tablero
+    const tirantes=new THREE.InstancedMesh(new THREE.CylinderGeometry(.07,.07,1,6),MAT.metal,26);
+    for(let i=0;i<13;i++){
+      const ang=(i/12)*Math.PI;
+      const x=122+Math.cos(ang)*17,alto=Math.sin(ang)*17;
+      poner(tirantes,i*2,x,yBase+Y+alto/2,Z-5.2,0,1,Math.max(alto,.5),1);
+      poner(tirantes,i*2+1,x,yBase+Y+alto/2,Z+5.2,0,1,Math.max(alto,.5),1);
+    }
+    autopista.add(tirantes);
+    for(const lado of[-1,1]){
+      const estribo=caja(matPilar,4.5,Y,12,122+lado*17.5,yBase+Y/2-.4,Z);
+      autopista.add(estribo);
+      colisionadores.push({x:122+lado*17.5,z:Z,r:3.4});
+    }
+    grupoUrbano.add(autopista);
+    propsCC0.push({grupo:autopista,x:45,z:Z,distancia:360});
+  }
+
+  // --- Edificio emblemático con cúpula dorada (Ciudad Portuaria) ---
+  {
+    const cupula=new THREE.Group();
+    const CX=62,CZ=104,rotY=-.65;
+    const y=alturaTerreno(CX,CZ)-.2;
+    cupula.position.set(CX,y,CZ);cupula.rotation.y=rotY;
+    const matPiedra=new THREE.MeshStandardMaterial({map:texHormigon('#b8a88e'),roughness:.92});
+    const matOro=new THREE.MeshStandardMaterial({color:0xc9a24a,roughness:.34,metalness:.72});
+    // Cuerpo clásico de ladrillo con alas laterales
+    cupula.add(caja(matLadrilloViejo,30,13,20,0,6.5,0));
+    cupula.add(caja(matLadrilloOscuro,12,9,16,-19,4.5,1));
+    cupula.add(caja(matLadrilloOscuro,12,9,16,19,4.5,1));
+    cupula.add(caja(matPiedra,32,1.1,22,0,13.4,0));            // cornisa
+    cupula.add(caja(matPiedra,20,3.4,15,0,15.4,0));            // tambor
+    const cup=new THREE.Mesh(new THREE.SphereGeometry(8.6,26,16,0,Math.PI*2,0,Math.PI/2),matOro);
+    cup.position.y=17;cup.scale.y=1.12;cup.castShadow=true;cupula.add(cup);
+    const linterna=new THREE.Mesh(new THREE.CylinderGeometry(1.7,2.1,3.2,12),matPiedra);
+    linterna.position.y=27.6;linterna.castShadow=true;cupula.add(linterna);
+    const cupulin=new THREE.Mesh(new THREE.ConeGeometry(2.3,2.6,12),matOro);
+    cupulin.position.y=30.4;cupulin.castShadow=true;cupula.add(cupulin);
+    // Pórtico con columnas y frontón triangular
+    const columnas=new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(.52,.62,10.5,12),matPiedra,8);
+    for(let i=0;i<8;i++)poner(columnas,i,-12.25+i*3.5,5.25,12.4);
+    columnas.castShadow=true;cupula.add(columnas);
+    cupula.add(caja(matPiedra,30,1.2,3.6,0,11.1,12.4));        // entablamento
+    const fronton=tejadoDosAguas(30,3.8,4.2,matPiedra);
+    fronton.position.set(0,11.7,12.4);fronton.rotation.y=0;
+    cupula.add(fronton);
+    // Escalones, puerta monumental y ventanas altas rotas
+    for(let i=0;i<4;i++)cupula.add(caja(matPiedra,18-i*1.6,.42,1.5,0,.21+i*.42,14.6-i*.75));
+    cupula.add(caja(new THREE.MeshStandardMaterial({color:0x2c2118,roughness:.9}),
+      4.6,7.4,.35,0,3.7,10.15));
+    const ventanasCupula=new THREE.InstancedMesh(new THREE.PlaneGeometry(1.7,3.4),matVentanaRota,24);
+    let nv=0;
+    for(let planta=0;planta<2;planta++)for(let i=0;i<7;i++){
+      if(nv>=24)break;
+      poner(ventanasCupula,nv,-12+i*4,4.6+planta*5.4,10.16);nv++;
+    }
+    for(let i=0;i<5&&nv<24;i++){poner(ventanasCupula,nv,-19-4+i*2.2,5.4,9.16);nv++;}
+    for(let i=0;i<5&&nv<24;i++){poner(ventanasCupula,nv,19-4+i*2.2,5.4,9.16);nv++;}
+    ventanasCupula.count=nv;cupula.add(ventanasCupula);
+    // Valla de hierro y pilares de entrada, invadidos por la hierba
+    const barrotes=new THREE.InstancedMesh(new THREE.BoxGeometry(.09,2.1,.09),MAT.metal,72);
+    let nb=0;
+    for(let i=0;i<72;i++){
+      const x=-26+i*(52/71);
+      if(Math.abs(x)<4.4)continue;
+      poner(barrotes,nb++,x,1.05,19.5);
+    }
+    barrotes.count=nb;cupula.add(barrotes);
+    cupula.add(caja(MAT.metal,52,.12,.12,0,2.05,19.5));
+    for(const px of[-5.2,5.2,-26,26])
+      cupula.add(caja(matPiedra,1.15,2.9,1.15,px,1.45,19.5));
+    const rotuloCupula=rotulo('AYUNTAMIENTO','#3a2c18','#d8c9a4');
+    rotuloCupula.position.set(0,9.6,10.3);rotuloCupula.scale.setScalar(.9);
+    cupula.add(rotuloCupula);
+    grupoUrbano.add(cupula);
+    propsCC0.push({grupo:cupula,x:CX,z:CZ,distancia:380});
+    colisionadores.push({x:CX,z:CZ,r:16.5});
+    conteos.cupula=1;
+  }
+  window.__urbanoVerde={conteos,torres:torres.length,
+    cupula:{x:62,z:104},autopista:{z:30,arcoX:122}};
+}
+
 // ---------- Botín nuevo sincronizado con invitados ----------
 function crearBotinSincronizado(x,z,tipo,cantidad){
   const botin=crearBotin(x,z,tipo,cantidad);
@@ -9465,6 +9956,7 @@ function congelarEstaticos(tiempo){
     if(o.isMesh&&!o.isInstancedMesh&&o.geometry){
       if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();
       const bs=o.geometry.boundingSphere;
+      if(bs&&bs.radius<1.15)o.castShadow=false; // sombras solo de piezas legibles
       if(bs&&bs.radius<2.2){
         o.getWorldPosition(_vLuzTmp);
         const escala=o.getWorldScale(_vLuzTmp2);
@@ -9501,26 +9993,26 @@ function actualizarCullingDistancia(tiempo){
   _perf.ultimoCulling=tiempo;
   const foco=jugando?jugador:{x:camara.position.x,z:camara.position.z};
   const q=ajustes.graficos;
-  const dEdificio=q==='baja'?220:q==='media'?275:325;
-  const dCoche=q==='baja'?170:q==='media'?215:260;
-  const dFarola=q==='baja'?130:q==='media'?175:220;
+  const dEdificio=q==='baja'?185:q==='media'?225:262;
+  const dCoche=q==='baja'?145:q==='media'?180:215;
+  const dFarola=q==='baja'?115:q==='media'?150:185;
   const cerca=(x,z,d)=>{const dx=x-foco.x,dz=z-foco.z;return dx*dx+dz*dz<d*d;};
   for(const ed of edificiosColocados)if(ed.grupo)ed.grupo.visible=cerca(ed.x,ed.z,dEdificio);
   for(const ed of edificiosTransitables)if(ed.grupo)ed.grupo.visible=cerca(ed.x,ed.z,dEdificio);
   for(const coche of cochesColocados)if(coche.grupo)coche.grupo.visible=cerca(coche.x,coche.z,dCoche);
   for(const farola of farolasColocadas)if(farola.grupo)farola.grupo.visible=cerca(farola.x,farola.z,dFarola);
-  for(const botin of botines)if(botin.grupo)botin.grupo.visible=!botin.recogido&&cerca(botin.x,botin.z,140);
+  for(const botin of botines)if(botin.grupo)botin.grupo.visible=!botin.recogido&&cerca(botin.x,botin.z,112);
   const factorProp=q==='baja'?0.62:q==='media'?0.82:1;
   for(const prop of propsCC0)
     prop.grupo.visible=cerca(prop.x,prop.z,prop.distancia*factorProp);
-  const dTrozoPequeno=q==='baja'?125:q==='media'?160:185;
-  const dTrozoGrande=q==='baja'?175:q==='media'?205:232;
+  const dTrozoPequeno=q==='baja'?108:q==='media'?138:162;
+  const dTrozoGrande=q==='baja'?155:q==='media'?185:212;
   for(const trozo of _trozosInstanciados)
     trozo.visible=cerca(trozo.userData._centroX,trozo.userData._centroZ,
       trozo.userData._esGrande?dTrozoGrande:dTrozoPequeno);
   // Atrezo pequeño: a 120 m un bidón o una maceta ya no se distingue
-  const dPequena=q==='baja'?70:q==='media'?92:112;
-  const dMediana=q==='baja'?120:q==='media'?155:195;
+  const dPequena=q==='baja'?62:q==='media'?80:96;
+  const dMediana=q==='baja'?105:q==='media'?135:168;
   for(const entrada of _mallasPequenas){
     const limite=entrada.radio<0.9?dPequena:dMediana;
     const dx=entrada.x-foco.x,dz=entrada.z-foco.z;
